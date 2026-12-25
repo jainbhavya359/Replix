@@ -1,0 +1,10 @@
+{
+  "name": "@replix/playground",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@replix/core": "workspace:*",
+    "@replix/storage-indexeddb": "workspace:*",
+    "lucide": "^1.96.0"
+  }
+}

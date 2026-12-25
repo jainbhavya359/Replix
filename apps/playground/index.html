@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Replix · Local playground</title>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+          <path
+            fill="#0a7769"
+            d="M2 11 18 2l16 9-16 9zM2 17l4-2.3L18 22l12-7.3 4 2.3-16 10zM2 24l4-2.3L18 29l12-7.3 4 2.3-16 10z"
+          /></svg
+        >Replix
+      </div>
+      <div class="label">Playground</div>
+      <nav aria-label="Playground">
+        <button data-page="records">
+          <i data-lucide="table-2"></i>Records
+        </button>
+        <button data-page="query">
+          <i data-lucide="scan-search"></i>Query lab
+        </button>
+        <button data-page="groups">
+          <i data-lucide="layers"></i>Transaction lab
+        </button>
+        <button data-page="log"><i data-lucide="list"></i>Operation log</button>
+      </nav>
+      <div class="database">
+        <div class="label">Database</div>
+        <strong><i data-lucide="database"></i> business-demo</strong>
+        <div id="engine"></div>
+        <div class="line">
+          <span id="state" role="status">Closed</span
+          ><button id="toggle">Open</button>
+        </div>
+        <button class="plain" id="clear" data-live>Clear records</button>
+        <button class="plain danger" id="destroy" data-live>
+          Delete database
+        </button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div><b>Workspace</b> <span>/</span> <span id="crumb"></span></div>
+        <span class="badge"><i data-lucide="hard-drive"></i>Local only</span>
+      </header>
+      <div class="content">
+        <div id="notice" role="status"></div>
+        <div id="error" role="alert"></div>
+        <section id="records">
+          <div class="line heading">
+            <h1>Records</h1>
+            <div class="actions">
+              <button id="seed" data-live>
+                <i data-lucide="sprout"></i>Seed data
+              </button>
+              <button id="create" class="primary" data-live>
+                <i data-lucide="plus"></i>New record
+              </button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="line toolbar">
+              <div class="tabs">
+                <button id="customers">
+                  <i data-lucide="users"></i>Customers <span id="nc">–</span>
+                </button>
+                <button id="products">
+                  <i data-lucide="package"></i>Products <span id="np">–</span>
+                </button>
+              </div>
+              <label class="search"
+                ><i data-lucide="search"></i
+                ><input
+                  id="search"
+                  type="search"
+                  placeholder="Search records"
+                  aria-label="Search records"
+              /></label>
+            </div>
+            <div class="scroll">
+              <table aria-label="Records">
+                <thead id="columns"></thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+            <div id="empty" hidden>
+              <i data-lucide="database"></i>
+              <h2 id="empty-title"></h2>
+              <p id="hint"></p>
+            </div>
+            <div class="foot" id="total"></div>
+          </div>
+        </section>
+        <section id="query" hidden>
+          <h1>Query lab</h1>
+          <div class="panel pad">
+            <h2>Find customers</h2>
+            <p>
+              Match every field exactly. Seed data in Records to try the
+              examples.
+            </p>
+            <div class="actions">
+              <button id="city">City</button><button id="vip">VIP</button
+              ><button id="both">City + VIP</button>
+            </div>
+            <label
+              >Equality filter (JSON)<textarea
+                id="filter"
+                rows="3"
+                spellcheck="false"
+              >
+{"city":"Delhi"}</textarea>
+            </label>
+            <button class="primary" id="run" data-live>
+              <i data-lucide="play"></i>Run query
+            </button>
+            <div id="metrics" role="status"></div>
+            <pre id="results"></pre>
+          </div>
+        </section>
+        <section id="groups" hidden>
+          <h1>Transaction lab</h1>
+          <div class="panel pad">
+            <h2>One customer, one product</h2>
+            <p>
+              Each run uses fresh IDs. Try a third write that repeats the
+              product ID or sets stock to −1. Compare the stored records after
+              the group settles.
+            </p>
+            <div class="actions">
+              <button class="primary" id="success" data-live>
+                Commit group</button
+              ><button id="duplicate" data-live>Duplicate ID</button
+              ><button id="invalid" data-live>Invalid stock</button>
+            </div>
+            <h3 id="verdict" role="status"></h3>
+            <div class="split">
+              <div>
+                Before
+                <pre id="before">—</pre>
+              </div>
+              <div>
+                After
+                <pre id="after">—</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="log" hidden>
+          <h1>Operation log</h1>
+          <p>
+            Latest 100 SDK events and actions in this tab. Timings include
+            waiting for storage. Provisional writes can still roll back.
+          </p>
+          <div class="panel scroll">
+            <table aria-label="Operation log">
+              <thead>
+                <tr>
+                  <th>Operation</th>
+                  <th>Collection</th>
+                  <th>Outcome</th>
+                  <th>Path</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="events"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="snippet">
+          <div><i data-lucide="terminal"></i>SDK call</div>
+          <pre id="code"></pre>
+        </section>
+        <footer>
+          <i data-lucide="info"></i>Saved in this browser only. Clearing site
+          data removes local records.
+        </footer>
+      </div>
+    </main>
+    <dialog id="detail" aria-labelledby="detail-title">
+      <h2 id="detail-title">Record details</h2>
+      <pre id="json"></pre>
+      <div class="actions">
+        <button id="remove" class="danger">Delete record</button
+        ><button id="dismiss">Close details</button
+        ><button class="primary" id="edit">Edit</button>
+      </div>
+    </dialog>
+    <dialog id="editor" aria-labelledby="form-title">
+      <form id="form">
+        <h2 id="form-title">New record</h2>
+        <label>Record ID<input id="id" required /></label>
+        <label>Name<input id="name" required /></label>
+        <div id="customer-fields">
+          <label>City<input id="place" /></label
+          ><label><input type="checkbox" id="member" /> VIP customer</label>
+        </div>
+        <div id="product-fields">
+          <label
+            >Price (paise)<input
+              type="number"
+              min="0"
+              step="1"
+              id="price"
+              required /></label
+          ><label
+            >Stock<input type="number" min="0" step="1" id="stock" required
+          /></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="cancel">Cancel</button
+          ><button type="submit" class="primary">Save record</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

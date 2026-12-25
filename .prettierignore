@@ -1,0 +1,11 @@
+.tools
+dist
+node_modules
+pnpm-lock.yaml
+test-results
+playwright-report
+AGENTS.md
+phases/
+LEARNING.md
+ROADMAP.md
+PRODUCT.md

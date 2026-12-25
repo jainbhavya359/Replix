@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "apps/**/*.ts",
+    "tests/**/*.ts",
+    "playwright.config.ts",
+    "docs/**/*.ts"
+  ]
+}
