@@ -87,6 +87,7 @@ test("native rollback for both failure paths survives reload", async ({
   await page.reload();
   await expect(page.locator("#nc")).toHaveText("1");
   await expect(page.locator("#np")).toHaveText("1");
+  await expect(page.locator("#pending")).toHaveText("1");
 });
 test("mobile query paths and invalid filters", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });

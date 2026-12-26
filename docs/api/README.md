@@ -1,4 +1,6 @@
-# Phase 1 API
+# Local API · Phases 1 and 2
+
+Every successful write records pending work. See [outbox API, dependencies and migration](outbox.md) and the [runnable example](outbox-example.ts).
 
 See [the compiled consumer example](example.ts) and [playground schema](../../apps/playground/src/business.ts). Import `createDatabase` and types from `@replix/core`, and `indexedDBStorage` from `@replix/storage-indexeddb`. Exports are ESM. Pass `{name, schema, storage, onDiagnostic?}`. Each call opens a new handle.
 
@@ -44,10 +46,10 @@ Filters are plain objects with top-level scalar equality joined by AND. `{}` mat
 
 ## Open, close and delete
 
-- Logical names match `^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$`. The physical name is `replix:` plus the name. Same origin, profile, storage partition and name share data. `db.name`, `db.engine`, `db.version` (native version 1) and `db.isOpen()` describe a handle.
+- Logical names match `^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$`. The physical name is `replix:` plus the name. Same origin, profile, storage partition and name share data. `db.name`, `db.engine`, `db.version` (native version 2) and `db.isOpen()` describe a handle.
 - `db.close()` is idempotent outside transactions. Await outstanding work first. Future calls on that handle reject with CLOSED. Reopen with a new `createDatabase`. Concurrent handles see committed data on a new read. The playground caches its last list until refresh or reopen. It does not watch other tabs.
 - Await `db.deleteDatabase()` on an open handle. It closes the caller first. Replix peers close on version change. A raw connection can block deletion. The promise remains pending and an optional diagnostic reports `blocked`. Close the blocking tab. Native deletion is queued and cannot be cancelled. Later opens may wait behind it. A failed deletion leaves the caller closed. Reopen and inspect before retrying.
-- Initialization opens without requesting a version bump. Only the first native upgrade creates `_replix` and `records_<name>` stores. The stored signature compares sorted definition keys and literal tags. List order counts. Omitted indexes and an empty list differ. Layout checks include store count, primary key and indexes. Incompatible requests reject without clearing existing data. No migration, row audit, tamper detection or automatic detection of changes to validator code under an unchanged tag. For a change, retain the old database, open a new name, transform and validate a copy, verify counts and contents before switching. Coordinate writers during copying. There is no atomic switch across databases.
+- New databases contain `_replix`, `_outbox` and `records_<name>` stores. A compatible v1 database upgrades to v2 with an empty outbox. The stored signature compares sorted definition keys and literal tags. List order counts. Omitted indexes and an empty list differ. Layout checks include store count, primary key and indexes. Incompatible requests reject without clearing existing data. No automatic business schema migration, row audit, tamper detection or automatic detection of changes to validator code under an unchanged tag. For a change, retain the old database, open a new name, transform and validate a copy, verify counts and contents before switching. Writes to the copy also enqueue new mutations. Do not discard pending history in the original. Coordinate writers during copying. There is no atomic switch across databases.
 
 ## Transaction rules
 
@@ -55,12 +57,12 @@ Filters are plain objects with top-level scalar equality joined by AND. `{}` mat
 
 - Scoped successes are provisional. Propagated validation errors, storage failures and callback exceptions before commit abort all participating stores. A caught scoped request failure still marks the group for failure. An ordinary application exception handled entirely by your callback is invisible to Replix. Rethrow to abort.
 - Always await all requests. Detached promises, timers, network waits and other unrelated work are unsupported inside a callback. IndexedDB can commit while the callback waits. A late error or premature commit warning cannot undo earlier changes. Read back before retrying. External side effects are outside the transaction.
-- Native overlapping read/write scopes serialize. Use a single transaction for dependent reads and writes. Independent get and update calls can lose an intervening change. Independent calls have independent commit boundaries.
+- All write scopes include the outbox and therefore serialize, even for separate business collections. Use a single transaction for dependent reads and writes. Independent get and update calls can lose an intervening change. Independent calls have independent commit boundaries.
 
 ## Errors and diagnostics
 
-Catch `ReplixError` and branch on `code`. `ValidationError` maps to VALIDATION, `TransactionError` to TRANSACTION and `StorageError` to STORAGE. Other codes on the base class are COLLECTION, SCHEMA, DUPLICATE, MISSING and CLOSED. Native permission and quota failures usually surface as STORAGE. The original `cause` may contain sensitive details. Use the safe code and library message for display.
+Catch `ReplixError` and branch on `code`. `ValidationError` maps to VALIDATION, `TransactionError` to TRANSACTION and `StorageError` to STORAGE. Other codes on the base class are COLLECTION, SCHEMA, DUPLICATE, MISSING, CLOSED, DEPENDENCY and OUTBOX. Native permission and quota failures usually surface as STORAGE. The original `cause` may contain sensitive details. Use the safe code and library message for display.
 
-`onDiagnostic` receives operation, optional collection, wall-clock `elapsedMs`, optional query `path` (index or scan), optional failure code and outcome. Reads complete, standalone writes commit, scoped requests are provisional and the outer transaction reports committed or failed. A failed event alone does not certify rollback after an unrelated wait. Delete emits a blocked event when applicable. Listener throws and rejections are ignored. No payload logging. Keep listeners short and side-effect free. The playground adds UI action entries and uses `performance.now()` for query timing. These timings include overhead and can round to zero.
+`onDiagnostic` receives operation, optional collection, wall-clock `elapsedMs`, optional query `path` (index or scan), optional failure code and outcome. Reads complete, standalone writes commit, scoped requests are provisional and the outer transaction reports committed or failed. A failed event alone does not certify rollback after an unrelated wait. Upgrading or deleting emits a blocked event when applicable. Listener throws and rejections are ignored. No payload logging. Keep listeners short and side-effect free. The playground adds UI action entries and uses `performance.now()` for query timing. These timings include overhead and can round to zero.
 
 For native behavior see [MDN transactions](https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction), [deleting a database](https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/deleteDatabase) and [Dexie transaction scope](https://dexie.org/docs/Dexie/Dexie.transaction%28%29).

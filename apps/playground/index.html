@@ -26,6 +26,9 @@
         <button data-page="groups">
           <i data-lucide="layers"></i>Transaction lab
         </button>
+        <button data-page="outbox">
+          <i data-lucide="inbox"></i>Outbox <span id="pending">–</span>
+        </button>
         <button data-page="log"><i data-lucide="list"></i>Operation log</button>
       </nav>
       <div class="database">
@@ -150,6 +153,35 @@
             </div>
           </div>
         </section>
+        <section id="outbox" hidden>
+          <div class="line heading">
+            <h1>Local outbox</h1>
+            <button id="reload-outbox" data-live>Refresh groups</button>
+          </div>
+          <p>
+            Pending groups in write order. This browser keeps the changes
+            locally. No upload service is connected.
+          </p>
+          <div class="panel pad">
+            <h2>Try a dependency</h2>
+            <p>
+              Choose a saved group as a prerequisite for a new sample product.
+              The product gets its own group, linked to the one you choose.
+            </p>
+            <label>Parent group<select id="parent"></select></label>
+            <button id="follow" data-live class="primary">
+              Add dependent product
+            </button>
+          </div>
+          <div class="panel pad">
+            <h2 id="outbox-count">Pending groups</h2>
+            <p>
+              Expand a group for its IDs, dependencies and operations. Document
+              values stay hidden.
+            </p>
+            <div id="queue"></div>
+          </div>
+        </section>
         <section id="log" hidden>
           <h1>Operation log</h1>
           <p>
@@ -177,7 +209,7 @@
         </section>
         <footer>
           <i data-lucide="info"></i>Saved in this browser only. Clearing site
-          data removes local records.
+          data removes records and pending groups.
         </footer>
       </div>
     </main>

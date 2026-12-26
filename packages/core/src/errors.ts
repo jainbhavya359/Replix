@@ -5,6 +5,8 @@ export type ErrorCode =
   | "COLLECTION"
   | "SCHEMA"
   | "CLOSED"
+  | "DEPENDENCY"
+  | "OUTBOX"
   | "TRANSACTION"
   | "STORAGE";
 export class ReplixError extends Error {

@@ -16,6 +16,14 @@ const db = await createDatabase({
   },
 });
 const rows = db.collection("customers");
+// @ts-expect-error group dependencies must be string IDs
+db.transaction(["customers"], async () => {}, { dependsOn: [42] });
+// @ts-expect-error consumers cannot append or acknowledge entries
+db.outbox.append({});
+// @ts-expect-error the private store is outside the business schema
+db.collection("_outbox");
+// @ts-expect-error pending groups are read-only
+(await db.outbox.list()).pop();
 // @ts-expect-error unknown collection
 db.collection("orders");
 // @ts-expect-error typo in field

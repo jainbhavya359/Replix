@@ -1,8 +1,8 @@
 # Progress
 
-**Phase 1 complete** · [Run the demo](README.md) or [start the lessons](learn/README.md).
+**Phases 1 and 2 complete** · [Run the demo](README.md) or [study the local outbox](learn/02-outbox/README.md).
 
-**Next action** — Stop at the Phase 1 boundary. When requested, derive the Phase 2 brief and acceptance tests from the [roadmap](ROADMAP.md) and current implementation. Phases 2–10 are pending.
+**Next action** — Stop at the Phase 2 boundary. When requested, derive the Phase 3 brief and tests for a shared protocol and transactional backend adapters from the [roadmap](ROADMAP.md). Phases 3–10 are pending.
 
 ## Phase 1 checklist
 
@@ -49,6 +49,30 @@ The first query comparison incorrectly expected every VIP to be in Delhi. Correc
 No required Phase 1 check skipped. Browser coverage is Chromium only. Real permission denial, storage exhaustion, eviction, power loss, other browsers, large datasets, formal accessibility testing and a packed external install remain unverified. Query results are materialized in memory. The UI has no live row subscription. Blocked deletion waits for other connections. A timer can let IndexedDB commit early. The adapter test demonstrates that an error after this boundary can coexist with a saved row.
 
 **Self-assessment** — Evidence covers the [Phase 1 brief](phases/phase-01.md) and local demo. The strongest evidence is failure followed by fresh reads and a Chromium reload. Storage can be lost. No cold offline launch, remote backup, authentication, outbox or synchronization. Phase 2 must plan migration of v1 data and enlist an internal outbox in the same native transaction before claiming durable upload intent.
+
+## 2026-12-25 · Phase 2 implementation and verification
+
+Started from clean Phase 1 commit c7e9bf5. Wrote [the brief and acceptance criteria](phases/phase-02.md) before implementation. No new dependencies, environment file, server or remote actions.
+
+- [Core outbox](packages/core/src/outbox.ts) captures one entry per mutation before scoped success, groups writes by transaction, tracks local base revisions and combines explicit parents with same-key predecessors. Server bases remain unknown. Public inspection returns detached snapshots.
+- [Layout](packages/storage-indexeddb/src/layout.ts) upgrades only a compatible v1 database to native v2 without backfill. The [adapter](packages/storage-indexeddb/src/index.ts) enlists the private store in every write transaction. Capture errors abort immediately, even when caught. Review [the compatibility and retention notes](docs/api/outbox.md) and [decisions](docs/decisions/phase-02.md).
+- [Playground](apps/playground/src/main.ts) shows pending counts, metadata and dependency links with before and after rollback counts. Added source comments, a [runnable example](docs/api/outbox-example.ts), [five lessons and a self-assessment](learn/02-outbox/README.md), and updated the earlier walkthrough and handoff links.
+
+### Commands and observed results
+
+Used the existing PowerShell tool paths from [setup](README.md). Corrected a missing statement separator between two negative compiler cases detected during development.
+
+| Command                                                                    | Observed result                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm.cmd typecheck` and `pnpm.cmd lint`                                   | Passed, including compiler rejection of invalid dependencies and private-store access                                                                                                                                                                                                                                                                                                                                                |
+| `pnpm.cmd test`                                                            | 37 passed across five Vitest files. Covers scoped ordering, detached snapshots, no-op writes, dependencies, collisions, premature commit of a complete pair, upgrade rejection, and concurrent handles                                                                                                                                                                                                                               |
+| `pnpm.cmd test:e2e`                                                        | Nine Playwright Chromium tests passed. The v1 test constructs a populated legacy layout using native IndexedDB. The outbox failure test deliberately repeats a mutation ID during the second add and lets Chromium enforce uniqueness. Both stores stayed empty after reload. Other cases verified offline writes after load, ordered IDs and dependencies across reopen and reload, business failure rollback and existing controls |
+| `pnpm.cmd dev --host 127.0.0.1 --port 5175 --strictPort`                   | Chromium seeded eight changes and added one dependent product. Compared displayed IDs and order before and after reload, identical. Inspected the outbox screen and stopped the server                                                                                                                                                                                                                                               |
+| `node --input-type=module` with the README example and fake-indexeddb/auto | One Delhi match, closed handle, two groups, second linked to first                                                                                                                                                                                                                                                                                                                                                                   |
+| `pnpm.cmd check`                                                           | Passed ESLint, Prettier, Vitest, strict TypeScript, production Vite build and Chromium. Only a terminal color warning from Playwright                                                                                                                                                                                                                                                                                                |
+| `git diff --check`                                                         | Passed for tracked edits                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+**Self-assessment** — The local pair survived reopen on success and disappeared together under forced failures in both directions. All required Phase 2 checks ran. No actual device crash, quota exhaustion, cross-browser coverage, production data migration, large-volume performance test or network delivery was tested. The one-way internal upgrade prevents opening v2 with the old SDK. The pending log retains earlier values after record deletion and grows without compaction. All writers serialize on it. No receipt, remote delivery, cleanup policy or sync status is implemented.
 
 ## Session record format
 

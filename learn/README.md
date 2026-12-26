@@ -2,7 +2,7 @@
 
 Start with the [five-minute demo](../README.md). Think of a map from a customer ID to a document. Now ask who owns the map after a reload and what happens if the second write fails. Keep [the runnable example](../docs/api/example.ts) beside you. Every command runs from the repository root after setup. In Windows PowerShell use `pnpm.cmd` if scripts are restricted.
 
-## Reading path
+## Phase 1 reading path
 
 1. [Offline boundaries](01-local-database/01.md)
 2. [Storage choices](01-local-database/02.md)
@@ -22,3 +22,7 @@ Start with the [five-minute demo](../README.md). Think of a map from a customer 
 16. [Review and next steps](01-local-database/16.md)
 
 In the first pass, run lessons 1–4 and reproduce rollback in 10. In the second, work through 5–12 with your editor open. Use 13–16 to practice without reading answers first. [Glossary](glossary.md) and [the API reference](../docs/api/README.md) are lookup aids. The exercises are optional and separate from the implemented SDK.
+
+## Phase 2 reading path
+
+Continue with [the local outbox](02-outbox/README.md). Trace a paired write, draw the dependency graph, upgrade a populated database, force a native failure and assess your understanding.

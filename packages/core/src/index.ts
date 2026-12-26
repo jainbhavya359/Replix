@@ -14,6 +14,9 @@ import {
 } from "./schema.js";
 import type { Definition, Filter, Row, Schema } from "./schema.js";
 import type { Storage, Store } from "./storage.js";
+import { dependencies, inspectOutbox, startGroup } from "./outbox.js";
+import type { Outbox, TransactionOptions } from "./outbox.js";
+export type * from "./outbox.js";
 export * from "./errors.js";
 export type * from "./schema.js";
 export type * from "./storage.js";
@@ -37,6 +40,7 @@ type Scope<S extends Schema, N extends Name<S>> = {
 };
 export interface Database<S extends Schema> extends Scope<S, Name<S>> {
   readonly name: string;
+  readonly outbox: Outbox;
   readonly engine: string;
   readonly version: number;
   isOpen(): boolean;
@@ -44,7 +48,8 @@ export interface Database<S extends Schema> extends Scope<S, Name<S>> {
   deleteDatabase(): Promise<void>;
   transaction<K extends Name<S>, T>(
     names: readonly K[],
-    work: (tx: Scope<S, K>) => Promise<T>,
+    work: (tx: Scope<S, K> & { readonly groupId: string }) => Promise<T>,
+    options?: TransactionOptions,
   ): Promise<T>;
 }
 export type Diagnostic = {
@@ -64,6 +69,7 @@ type Options<S extends Schema> = {
 type Session = {
   store: (name: string) => Store;
   active: boolean;
+  tail: Promise<void>;
   error?: ReplixError;
 };
 
@@ -79,9 +85,18 @@ export async function createDatabase<const S extends Schema>({
   )
     throw new ValidationError("Invalid database name");
   const { schema, signature } = inspectSchema(input);
-  const connection = await storage.open(name, schema, signature).catch((e) => {
-    throw failure(e);
-  });
+  const opening = Date.now();
+  const connection = await storage
+    .open(name, schema, signature, () =>
+      emit({
+        operation: "open",
+        elapsedMs: Date.now() - opening,
+        outcome: "blocked",
+      }),
+    )
+    .catch((e) => {
+      throw failure(e);
+    });
   function ensureOpen() {
     if (!connection.isOpen())
       throw new ReplixError("CLOSED", "Database is closed");
@@ -123,11 +138,30 @@ export async function createDatabase<const S extends Schema>({
           throw new TransactionError("Expired scope");
         ensureOpen();
         const value = snapshot(input);
-        const result = session
-          ? await work(session.store(key), value, event)
-          : await connection.run([key], mode, (store) =>
-              work(store(key), value, event),
-            );
+        let result: R;
+        if (session) {
+          // Preserve call order even if the caller starts several scoped requests
+          // with Promise.all. A later write must see the earlier mutation's revision.
+          const request = session.tail.then(() => {
+            if (session.error) throw session.error;
+            return work(session.store(key), value, event);
+          });
+          session.tail = request.then(
+            () => {},
+            (error) => {
+              session.error ??= failure(error);
+            },
+          );
+          result = await request;
+        } else {
+          result = await connection.run([key], mode, async (store, journal) => {
+            if (mode === "r") return work(store(key), value, event);
+            if (!journal)
+              throw new TransactionError("Write scope requires an outbox");
+            const group = await startGroup(journal, []);
+            return work(group.track(key, store(key)), value, event);
+          });
+        }
         event.outcome = session
           ? "provisional"
           : mode === "r"
@@ -186,6 +220,8 @@ export async function createDatabase<const S extends Schema>({
           const old = await store.get(key);
           if (old === undefined)
             throw new ReplixError("MISSING", "Document does not exist");
+          // A patch may omit required fields. Validate the merged row and queue
+          // the same complete value that will be read back from the database.
           const next = document({ ...old, ...changes }, def);
           await store.put(next);
           return next as T;
@@ -202,6 +238,7 @@ export async function createDatabase<const S extends Schema>({
   }
   return {
     name,
+    outbox: inspectOutbox(connection, ensureOpen),
     engine: connection.engine,
     version: connection.version,
     isOpen: () => connection.isOpen(),
@@ -222,7 +259,7 @@ export async function createDatabase<const S extends Schema>({
           throw failure(e);
         });
     },
-    async transaction(names, work) {
+    async transaction(names, work, options = {}) {
       const start = Date.now();
       const event: Diagnostic = {
         operation: "transaction",
@@ -239,31 +276,46 @@ export async function createDatabase<const S extends Schema>({
           throw new TransactionError("Invalid scope");
         const scope = new Set<string>(names);
         scope.forEach(definition);
-        const result = await connection.run([...scope], "rw", async (store) => {
-          const session: Session = { store, active: true };
-          try {
-            const result = await work({
-              collection: (key) => {
-                if (!session.active || !scope.has(key)) {
-                  const error = new TransactionError(
-                    "Expired or undeclared scope",
-                  );
-                  session.error ??= error;
-                  throw error;
-                }
-                return collection(key, session);
-              },
-            });
-            if (session.error) throw session.error;
-            return result;
-          } catch (error) {
-            throw error instanceof ReplixError
-              ? error
-              : new TransactionError("Callback failed", error);
-          } finally {
-            session.active = false;
-          }
-        });
+        const parents = dependencies(options);
+        const result = await connection.run(
+          [...scope],
+          "rw",
+          async (store, journal) => {
+            if (!journal)
+              throw new TransactionError("Write scope requires an outbox");
+            const group = await startGroup(journal, parents);
+            // Every collection in this callback shares the same group ID.
+            const session: Session = {
+              store: (key) => group.track(key, store(key)),
+              active: true,
+              tail: Promise.resolve(),
+            };
+            try {
+              const result = await work({
+                groupId: group.groupId,
+                collection: (key) => {
+                  if (!session.active || !scope.has(key)) {
+                    const error = new TransactionError(
+                      "Expired or undeclared scope",
+                    );
+                    session.error ??= error;
+                    throw error;
+                  }
+                  return collection(key, session);
+                },
+              });
+              await session.tail;
+              if (session.error) throw session.error;
+              return result;
+            } catch (error) {
+              throw error instanceof ReplixError
+                ? error
+                : new TransactionError("Callback failed", error);
+            } finally {
+              session.active = false;
+            }
+          },
+        );
         event.outcome = "committed";
         return result;
       } catch (cause) {

@@ -1,6 +1,35 @@
 * {
   box-sizing: border-box;
 }
+#pending {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+#parent {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+}
+#queue details {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+#queue summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#queue summary:focus-visible {
+  outline: 2px solid var(--accent);
+}
+#queue pre {
+  margin-bottom: 0;
+}
 :root {
   font:
     15px/1.5 "Segoe UI",

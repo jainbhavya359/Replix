@@ -2,41 +2,22 @@ import { Dexie } from "dexie";
 import { ReplixError, TransactionError, failure } from "@replix/core";
 import type {
   Storage,
-  Schema,
   Document,
   Store,
   Connection,
+  Journal,
+  StoredEntry,
 } from "@replix/core";
+import {
+  byRecord,
+  initialize,
+  meta,
+  mismatch,
+  outbox,
+  tableName,
+  verifyDatabase,
+} from "./layout.js";
 
-const meta = "_replix";
-const tableName = (key: string) => "records_" + key;
-const mismatch = () =>
-  new ReplixError(
-    "SCHEMA",
-    "Incompatible local schema. Use the original schema or migrate explicitly.",
-  );
-
-// Open without requesting a version increase. Only a new database gets a layout.
-function initialize(name: string, schema: Schema, signature: string) {
-  return new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open(name);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      db.createObjectStore(meta).add(signature, "schema");
-      for (const [key, def] of Object.entries(schema)) {
-        const table = db.createObjectStore(tableName(key), { keyPath: "id" });
-        for (const field of def.indexes ?? []) table.createIndex(field, field);
-      }
-    };
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      db.close();
-      if (db.version !== 1) reject(mismatch());
-      else resolve();
-    };
-  });
-}
 function translate(error: unknown) {
   if (error instanceof Error) {
     if (error.name === "ConstraintError")
@@ -80,11 +61,23 @@ function connect(db: Dexie): Connection {
         request.onsuccess = () => resolve();
       });
     },
+    async entries(groupId) {
+      outside();
+      const table = db.table<StoredEntry, number>(outbox);
+      return groupId === undefined
+        ? table.toArray()
+        : table.where("groupId").equals(groupId).toArray();
+    },
     async run(names, mode, work) {
       outside();
+      const tables = names.map(tableName);
+      // Native scopes cannot grow after a transaction starts. All writers share
+      // this store, so concurrent tabs also share one mutation order.
+      if (mode === "rw") tables.push(outbox);
+      let aborted: ReplixError | undefined;
       try {
-        return await db.transaction(mode, names.map(tableName), async (tx) => {
-          return work((key): Store => {
+        return await db.transaction(mode, tables, async (tx) => {
+          function resolve(key: string): Store {
             if (!tx.active || Dexie.currentTransaction !== tx)
               throw new TransactionError("Transaction scope inactive");
             const table = tx.table<Document, string>(tableName(key));
@@ -107,20 +100,45 @@ function connect(db: Dexie): Connection {
               remove: (id) => table.delete(id),
               count: () => table.count(),
             };
-          });
+          }
+          if (mode === "r") return work(resolve);
+          // Use the transaction's own table. Opening another connection here
+          // would allow a business row to commit without its mutation.
+          const log = tx.table<
+            StoredEntry,
+            number,
+            Omit<StoredEntry, "sequence">
+          >(outbox);
+          const journal: Journal = {
+            newId: () => crypto.randomUUID(),
+            hasGroup: async (id) =>
+              (await log.where("groupId").equals(id).count()) > 0,
+            // Equal compound keys tie on native sequence, so last() also finds
+            // deletions after the corresponding business row has disappeared.
+            last: (collection, id) =>
+              log.where(byRecord).equals([collection, id]).last(),
+            async append(entry) {
+              await log.add(entry);
+            },
+            abort(error) {
+              aborted = error;
+              tx.abort();
+            },
+          };
+          return work(resolve, journal);
         });
       } catch (error) {
-        throw translate(error);
+        throw aborted ?? translate(error);
       }
     },
   };
 }
 export function indexedDBStorage(): Storage {
   return {
-    async open(name, schema, signature) {
+    async open(name, schema, signature, blocked) {
       outside();
       const physical = "replix:" + name;
-      await initialize(physical, schema, signature);
+      await initialize(physical, schema, signature, blocked);
       const db = new Dexie(physical, { autoOpen: false });
       db.on("versionchange", () => {
         db.close();
@@ -128,32 +146,9 @@ export function indexedDBStorage(): Storage {
       });
       try {
         await db.open();
-        if (
-          db.backendDB().version !== 1 ||
-          db.tables.length !== Object.keys(schema).length + 1 ||
-          !db.tables.some((t) => t.name === meta) ||
-          (await db.table(meta).get("schema")) !== signature
-        )
+        verifyDatabase(db.backendDB(), schema);
+        if ((await db.table(meta).get("schema")) !== signature)
           throw mismatch();
-        for (const [key, def] of Object.entries(schema)) {
-          const layout = db.tables.find(
-            (t) => t.name === tableName(key),
-          )?.schema;
-          if (
-            !layout ||
-            layout.primKey.keyPath !== "id" ||
-            layout.primKey.auto ||
-            layout.indexes.length !== (def.indexes?.length ?? 0) ||
-            layout.indexes.some(
-              (i) =>
-                i.unique ||
-                i.multi ||
-                i.keyPath !== i.name ||
-                !def.indexes?.includes(i.name),
-            )
-          )
-            throw mismatch();
-        }
         return connect(db);
       } catch (error) {
         db.close();

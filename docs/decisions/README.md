@@ -1,4 +1,6 @@
-# Phase 1 decisions
+# Local SDK decisions
+
+See also [Phase 2 decisions 08–12](phase-02.md). Entries 01–07 record the Phase 1 choices.
 
 These decisions cover the local implementation. Each entry records a problem, the choice, an alternative, the cost and the trigger for another review.
 
@@ -28,4 +30,4 @@ Compensating writes can fail or erase another writer's work. Use one native read
 
 ## 07 · Defer replication
 
-A local write and a later independent queue append leave a crash window. Phase 1 promises local persistence only. Phase 2 should atomically enlist a private outbox in the same database and test both failure directions with a migration plan for v1. Server receipts, authorization and reconciliation require later contracts. Review against [the roadmap](../../ROADMAP.md) before expanding guarantees.
+A local write and a later independent queue append leave a crash window. Phase 1 promises local persistence only. Phase 2 now enlists a private outbox in the same database and tests both failure directions and the v1 upgrade. Server receipts, authorization and reconciliation require later contracts. Review against [the roadmap](../../ROADMAP.md) before expanding guarantees.
