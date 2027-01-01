@@ -21,6 +21,16 @@ export * from "./errors.js";
 export type * from "./schema.js";
 export type * from "./storage.js";
 
+/** Share the same runtime rules with trusted backend code without opening local storage. */
+export function createDocumentValidator(schema: Schema) {
+  const checked = inspectSchema(schema).schema;
+  return (collection: string, value: unknown) => {
+    if (!Object.hasOwn(checked, collection))
+      throw new ValidationError("Unknown collection");
+    return document(snapshot(value), checked[collection]!);
+  };
+}
+
 export interface Collection<T> {
   insert(row: T): Promise<T>;
   insertMany(rows: readonly T[]): Promise<T[]>;

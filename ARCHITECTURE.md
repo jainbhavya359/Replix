@@ -1,6 +1,6 @@
 # Architecture and decisions
 
-Phases 1 and 2 implement the local path including the outbox. See [Progress](PROGRESS.md) for evidence and [API semantics](docs/api/README.md) for guarantees. Remote delivery and backend work remain future design.
+Phases 1 and 2 implement the local path including the outbox. Phase 3 implements the [server contract](docs/api/server.md) and two managed adapters. See [Progress](PROGRESS.md) for evidence and [API semantics](docs/api/README.md) for guarantees. The client transport between them is future work.
 
 ```mermaid
 flowchart TD
@@ -13,10 +13,12 @@ flowchart TD
   Tx --> Queue[Persistent outbox]
   end
   Queue -.-> Sync[Future sync client]
-  Sync <-.-> Server[Future authenticated sync API]
-  Server --> Service[Authorized business operations]
-  Service --> Mongo[(MongoDB adapter)]
-  Service --> SQL[(PostgreSQL adapter)]
+  Sync <-.-> Server["@replix/server · authenticated Fetch API"]
+  Protocol["@replix/protocol"] --> Server
+  Host[Host verifier and business rules] --> Server
+  Server --> Service[One managed transaction per group]
+  Service --> Mongo[("@replix/mongodb")]
+  Service --> SQL[("@replix/postgres")]
 ```
 
 The database chosen on a device is independent of the backend. Each deployment can use a single backend adapter. Local adapters implement data access and transaction scopes. Remote adapters implement concurrency checks, committed change feeds and mutation receipts. Keep business logic in the application. The browser never receives database credentials.
@@ -30,11 +32,11 @@ The database chosen on a device is independent of the backend. Each deployment c
 
 ## Local outbox and future replication contract
 
-1. Implemented locally. One native transaction enlists business stores and `_outbox`. Each write is paired with a mutation before scoped success. Stable IDs identify groups and operations. The auto-increment sequence orders mutations across writers. Same-key history and explicit dependencies link earlier groups. Local base revisions count earlier mutations. The server base stays unknown until a later phase establishes authoritative versions. See [storage layout and limits](docs/api/outbox.md). Steps 2–5 are future work.
-2. Authenticate the caller. Derive tenant and collection access server-side. Use allowlisted operations and reuse business validation. Match database capability requirements explicitly.
-3. Atomically commit a group, its tenant-scoped idempotency receipt and the change log. On retry return the stored result for the same request. Reject key reuse with different content. Multi-document MongoDB transactions require a suitable replica set or sharded deployment. Reject unsupported guarantees.
-4. Pull authorized changes using an opaque checkpoint. Respect commit order even for concurrent writers. Store changes and checkpoint together. Preserve pending local edits, tombstones and a resnapshot route if history expires.
-5. Distinguish transient failures from permanent rejection and conflicts. Avoid indefinite blocking of unrelated work. Preserve rejected payloads for authorized review. Avoid logging payloads by default.
+1. Implemented locally. One native transaction enlists business stores and `_outbox`. Each write is paired with a mutation before scoped success. Stable IDs identify groups and operations. The auto-increment sequence orders mutations across writers. Same-key history and explicit dependencies link earlier groups. Local base revisions count earlier mutations. The server base stays unknown until a later phase establishes authoritative versions. See [storage layout and limits](docs/api/outbox.md). The server is independent of the local outbox until Phase 4.
+2. Implemented in `createHandler`. A host verifier supplies the subject, tenant and collection grants on each request. Core schema validation and host business rules constrain managed writes. The browser has no credentials for either database.
+3. Implemented in the server and drivers. One tenant lock covers version checks, records, unique operation claims, the receipt and the feed. A retry by the original subject with the same canonical request returns the stored receipt. Both adapters serialize positions through commit. MongoDB standalone is rejected. See [decisions](docs/decisions/phase-03.md).
+4. The server exposes committed, authorized groups with opaque continuation cursors. Future browser work must pull them and store changes and checkpoint together. Preserve pending local edits, tombstones and a resnapshot route if history expires.
+5. Future recovery work will distinguish transient failures from permanent rejection and conflicts. Avoid indefinite blocking of unrelated work. Preserve rejected payloads for authorized review. Avoid logging payloads by default.
 
 Start with writes routed through a shared transactional service. Direct edits outside it need separate capture. Later evaluate MongoDB Change Streams and PostgreSQL logical decoding, including initial snapshots, expired history, replay, ordering and feedback loops. Raw database writes may bypass Mongoose hooks or existing service validation.
 

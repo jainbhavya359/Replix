@@ -21,9 +21,13 @@
 | Eviction           | The browser removing stored data to reclaim space                                  |
 | Mutation           | A change to a record                                                               |
 | Outbox             | Local list of pending changes committed with business rows                         |
-| Idempotency        | Repeating the same accepted request has one business effect. Future server work    |
+| Idempotency        | Replaying an accepted request returns its saved receipt with one managed effect    |
 | Mutation group     | Operations committed by one local transaction, identified by a stable ID           |
 | Dependency         | An earlier group whose effects a later group relies on                             |
 | Local base version | Number of earlier queued operations on one collection and document ID              |
 | Sequence           | Browser-assigned position of an outbox entry inside its database                   |
-| Checkpoint         | Future position used to resume an authorized change stream                         |
+| Principal          | Verified subject, tenant and collection permissions supplied by the host           |
+| Receipt            | Saved result of an accepted group, including operation IDs and versions            |
+| Base version       | Authoritative record revision that the writer expects before applying an edit      |
+| Tombstone          | A deletion marker that retains the document ID and server version                  |
+| Checkpoint         | Opaque position for the change feed. Browser persistence is future work            |

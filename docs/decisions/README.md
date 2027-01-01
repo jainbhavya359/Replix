@@ -1,4 +1,6 @@
-# Local SDK decisions
+# SDK decisions
+
+[Phase 3 decisions 13–17](phase-03.md) cover the server contract and transaction guarantees.
 
 See also [Phase 2 decisions 08–12](phase-02.md). Entries 01–07 record the Phase 1 choices.
 

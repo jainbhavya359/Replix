@@ -28,6 +28,6 @@ Find the symbols using [the source trace](02-source.md).
 
 Explain the two failure directions, trace one group through the five files, draw the dependency graph, distinguish the two version fields and explain v1 preservation. Give yourself one point per demonstration. At five, teach the example from memory. Otherwise repeat the corresponding lab.
 
-Phase 3 is planned to define a shared protocol and transactional backend adapters. Authorization, receipts and committed change ordering need their own evidence before any remote guarantee. See [the roadmap](../../ROADMAP.md).
+[Phase 3](../03-server/README.md) adds a shared protocol and tests authorization, receipts and committed change ordering on both database engines. The browser still operates independently. See [the roadmap](../../ROADMAP.md).
 
 [Phase 2 reading path](README.md)

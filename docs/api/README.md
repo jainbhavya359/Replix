@@ -1,5 +1,7 @@
 # Local API · Phases 1 and 2
 
+The [Phase 3 server API](server.md) has a separate versioned contract. Browser delivery remains future work.
+
 Every successful write records pending work. See [outbox API, dependencies and migration](outbox.md) and the [runnable example](outbox-example.ts).
 
 See [the compiled consumer example](example.ts) and [playground schema](../../apps/playground/src/business.ts). Import `createDatabase` and types from `@replix/core`, and `indexedDBStorage` from `@replix/storage-indexeddb`. Exports are ESM. Pass `{name, schema, storage, onDiagnostic?}`. Each call opens a new handle.

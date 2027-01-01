@@ -1,3 +1,23 @@
+import type { Write, Commit } from "@replix/protocol";
+// @ts-expect-error a local row without a server version cannot authorize an update
+const unversioned: Write = {
+  id: "m",
+  collection: "customers",
+  documentId: "c",
+  operation: "update",
+  baseVersion: null,
+  value: { id: "c" },
+};
+void unversioned;
+const spoofed: Commit = {
+  protocol: 1,
+  groupId: "g",
+  dependsOn: [],
+  mutations: [],
+  // @ts-expect-error tenant authority belongs to the server
+  tenant: "other",
+};
+void spoofed;
 import { createDatabase } from "@replix/core";
 import { indexedDBStorage } from "@replix/storage-indexeddb";
 const db = await createDatabase({

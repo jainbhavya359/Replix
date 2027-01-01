@@ -7,7 +7,9 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "sdk": "tsc -b packages/storage-indexeddb",
+    "sdk": "tsc -b packages/storage-indexeddb packages/mongodb packages/postgres",
+    "test:server": "pnpm sdk && vitest run tests/server",
+    "demo:server": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"demo receipt\"",
     "dev": "pnpm sdk && vite apps/playground",
     "build": "pnpm typecheck && vite build apps/playground",
     "test": "pnpm sdk && vitest run tests/contracts",
@@ -15,11 +17,18 @@
     "typecheck": "pnpm sdk && tsc --noEmit",
     "lint": "eslint .",
     "format:check": "prettier --check .",
-    "check": "pnpm lint && pnpm format:check && pnpm test && pnpm test:e2e"
+    "check": "pnpm lint && pnpm format:check && pnpm test && pnpm test:server && pnpm test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.58.2",
+    "@replix/protocol": "workspace:*",
+    "@replix/server": "workspace:*",
+    "@replix/postgres": "workspace:*",
+    "@replix/mongodb": "workspace:*",
+    "@types/pg": "^8.15.6",
+    "mongodb": "^6.21.0",
+    "pg": "^8.16.3",
     "@replix/core": "workspace:*",
     "@replix/storage-indexeddb": "workspace:*",
     "@types/node": "^22.19.0",

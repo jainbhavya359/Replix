@@ -26,3 +26,7 @@ In the first pass, run lessons 1–4 and reproduce rollback in 10. In the second
 ## Phase 2 reading path
 
 Continue with [the local outbox](02-outbox/README.md). Trace a paired write, draw the dependency graph, upgrade a populated database, force a native failure and assess your understanding.
+
+## Phase 3 reading path
+
+Continue with [the managed server](03-server/README.md). Run the two database demos, inspect the wire format, follow a lost response and test the transaction boundary under concurrent writers.

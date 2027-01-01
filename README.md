@@ -1,12 +1,12 @@
 # Replix
 
-**A local TypeScript database for an existing web app.** Phase 2 saves each business change and its pending mutation together in IndexedDB. Typed collections, equality queries and multi-store transactions remain available. The browser playground uses the same public API a consumer would import.
+**Local TypeScript collections and a transactional server API for existing applications.** The browser SDK stores records and pending work together in IndexedDB. Phase 3 adds a separate authenticated Fetch handler backed by PostgreSQL or MongoDB. Browser-to-server synchronization is planned for Phase 4.
 
-Replix and @replix are working names. All packages are private. No server, replication, authentication, app caching, published package or distribution license is included.
+Replix and @replix are working names. All packages are private. The host application supplies authentication and HTTP hosting. No deployment, cold offline launch, published package or distribution license is included.
 
 ## Configuration
 
-No `.env` file is required. This workspace uses a local database name and the [playground schema](apps/playground/src/business.ts). There is no server URL, API key or database credential to configure. The PowerShell environment variables below point to local development tools. They do not configure Replix. Keep secrets out of browser code. Git ignores `.env*` files.
+No `.env` file is required for the browser or local demo. The [playground](apps/playground/src/business.ts) remains local. For the server tests, [the optional template](.env.example) shows how to locate the database executables. Set these paths in the root `.env` only if discovery fails. The PowerShell variables below point to development tools. Never put server credentials in the browser. The host provides connected driver objects when using the adapters in an application.
 
 ## Run the playground
 
@@ -53,6 +53,21 @@ Now run **Duplicate ID** in Transaction lab. Compare `pendingGroups` as well as 
 
 Existing compatible Phase 1 databases upgrade to native v2 on open. Their existing records stay in place with no fabricated history. An older SDK cannot open the upgraded database. The outbox grows with every successful write. No remote delivery or acknowledgement is implemented. Read [the outbox guide](docs/api/outbox.md) and [Phase 2 lessons](learn/02-outbox/README.md).
 
+## Phase 3 server demo
+
+Install local PostgreSQL server tools (`initdb` and `pg_ctl` on PATH) and MongoDB Community Server (`mongod` on PATH or the default Windows 8.0 location). Tested with PostgreSQL 18.1 and MongoDB 8.0.13. Run as an ordinary user on a trusted development machine. Use the [Windows setup above](README.md) and the same terminal for these commands.
+
+```sh
+pnpm demo:server
+pnpm test:server
+```
+
+The [demo](docs/api/server-example.ts) submits the same authenticated customer command twice to each backend, compares receipts and reads the committed feed. Expect `create-customer`, version 1 and one visible group per backend. The demo selects only two cases. The second command runs the entire shared suite.
+
+The [test launcher](tests/server/engines.ts) creates disposable clusters under `.tools/phase3` on temporary loopback ports, generates a PostgreSQL password and stops its processes on normal teardown. MongoDB runs as a single-member test replica set without database authentication, visible to local processes. Use only synthetic data. No existing database URL or application credentials are used. Fetch requests run in-process. No HTTP listener is started.
+
+Read [the server contract](docs/api/server.md), [the Phase 3 brief](phases/phase-03.md) and [lessons](learn/03-server/README.md) for integration details and boundaries.
+
 ## Use the SDK
 
 Inside the workspace, build with `pnpm build`. This browser example uses a separate database and fresh IDs on each run.
@@ -88,6 +103,11 @@ Run the related [walkthrough with rollback](docs/api/example.ts) using `pnpm exe
 apps/playground            Vite, TypeScript and the synthetic business schema
 packages/core              schema → collection methods → storage contract
 packages/storage-indexeddb Dexie adapter → browser IndexedDB
+packages/protocol          wire types, independent of browser and database drivers
+packages/server            authenticated Fetch handler and transaction contract
+packages/postgres          PostgreSQL managed writes and feed
+packages/mongodb           MongoDB managed writes and feed
+tests/server               shared suite and temporary database launcher
 tests/contracts            reusable suite, adapter cases, examples and local links
 tests/e2e                  Playwright against the built app
 tests/types.ts             compiler rejection cases
@@ -96,19 +116,21 @@ learn/01-local-database    16 lessons and experiments
 learn/02-outbox            transaction traces, migration, dependency labs and review
 ```
 
-| Command                                              | Purpose                                                                    |
-| ---------------------------------------------------- | -------------------------------------------------------------------------- |
-| `pnpm exec playwright install chromium --only-shell` | Install the browser used by the headless suite                             |
-| `pnpm build`                                         | Compile both SDK packages, type-check consumers and bundle the playground  |
-| `pnpm test`                                          | Run Vitest, including fake IndexedDB                                       |
-| `pnpm test:e2e`                                      | Build, serve on loopback port 4173, exercise Chromium and close the server |
-| `pnpm typecheck`                                     | Check strict TypeScript, negative tests and example                        |
-| `pnpm lint`                                          | ESLint                                                                     |
-| `pnpm format:check`                                  | Prettier                                                                   |
-| `pnpm check`                                         | Lint, formatting, tests and end-to-end build with type checks              |
+| Command                                              | Purpose                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `pnpm exec playwright install chromium --only-shell` | Install the browser used by the headless suite                                       |
+| `pnpm build`                                         | Compile all SDK and backend packages, type-check consumers and bundle the playground |
+| `pnpm test`                                          | Run Vitest, including fake IndexedDB                                                 |
+| `pnpm test:server`                                   | Both database contracts and unsupported topology checks                              |
+| `pnpm demo:server`                                   | Lost-response demonstration on both engines                                          |
+| `pnpm test:e2e`                                      | Build, serve on loopback port 4173, exercise Chromium and close the server           |
+| `pnpm typecheck`                                     | Check strict TypeScript, negative tests and example                                  |
+| `pnpm lint`                                          | ESLint                                                                               |
+| `pnpm format:check`                                  | Prettier                                                                             |
+| `pnpm check`                                         | Lint, formatting, local and real database tests, build, type checks and Chromium     |
 
 ## Boundaries and project guides
 
 Storage belongs to this origin and profile. Users can clear it and the browser can evict it. A local commit has no remote backup. The internal v1 upgrade keeps the same business schema. Business schema migrations and live cross-tab subscriptions remain future work. Reads materialize result sets. Keep transaction callbacks short and await only scoped database operations. A timer or network request may allow early commit.
 
-Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md) and [Phase 2 brief](phases/phase-02.md). See [contributing](CONTRIBUTING.md) before changing the API.
+Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md), [Phase 2 brief](phases/phase-02.md) and [Phase 3 brief](phases/phase-03.md). See [contributing](CONTRIBUTING.md) before changing the API.

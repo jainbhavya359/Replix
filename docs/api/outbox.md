@@ -1,6 +1,6 @@
 # Local outbox API
 
-A pending mutation is a stored description of a business write. The SDK records it automatically. Phase 2 has no sender, remote database or delivery state machine. All entries are pending. [Run the example](outbox-example.ts) with `pnpm exec vitest run tests/contracts/outbox-example.test.ts`.
+A pending mutation is a stored description of a business write. The SDK records it automatically. The browser has no sender or delivery state machine. The [Phase 3 server API](server.md) runs separately. All entries are pending. [Run the example](outbox-example.ts) with `pnpm exec vitest run tests/contracts/outbox-example.test.ts`.
 
 ## Public surface
 
