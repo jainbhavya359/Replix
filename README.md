@@ -1,6 +1,6 @@
 # Replix
 
-**Local TypeScript collections and a transactional server API for existing applications.** The browser SDK stores records and pending work together in IndexedDB. Phase 3 adds a separate authenticated Fetch handler backed by PostgreSQL or MongoDB. Browser-to-server synchronization is planned for Phase 4.
+**Local TypeScript collections and a transactional server API for existing applications.** The browser SDK stores records and pending work together in IndexedDB. The optional sync client uploads pending groups and downloads committed changes through an authenticated Fetch handler backed by PostgreSQL or MongoDB.
 
 Replix and @replix are working names. All packages are private. The host application supplies authentication and HTTP hosting. No deployment, cold offline launch, published package or distribution license is included.
 
@@ -51,7 +51,7 @@ Use a fresh origin or profile and seed once. Open **Outbox**. The eight records 
 
 Now run **Duplicate ID** in Transaction lab. Compare `pendingGroups` as well as both business counts before and after. All three counts stay unchanged. A successful **Commit group** adds two records and one group.
 
-Existing compatible Phase 1 databases upgrade to native v2 on open. Their existing records stay in place with no fabricated history. An older SDK cannot open the upgraded database. The outbox grows with every successful write. No remote delivery or acknowledgement is implemented. Read [the outbox guide](docs/api/outbox.md) and [Phase 2 lessons](learn/02-outbox/README.md).
+Existing compatible Phase 1 databases upgrade to native v2 on open. Their existing records stay in place with no fabricated history. An older SDK cannot open the upgraded database. The outbox grows with every successful write. This local playground leaves all groups pending. The separate sync demo below delivers and acknowledges them. Read [the outbox guide](docs/api/outbox.md) and [Phase 2 lessons](learn/02-outbox/README.md).
 
 ## Phase 3 server demo
 
@@ -59,14 +59,26 @@ Install local PostgreSQL server tools (`initdb` and `pg_ctl` on PATH) and MongoD
 
 ```sh
 pnpm demo:server
-pnpm test:server
 ```
 
-The [demo](docs/api/server-example.ts) submits the same authenticated customer command twice to each backend, compares receipts and reads the committed feed. Expect `create-customer`, version 1 and one visible group per backend. The demo selects only two cases. The second command runs the entire shared suite.
+The [demo](docs/api/server-example.ts) submits the same authenticated customer command twice to each backend, compares receipts and reads the committed feed. Expect `create-customer`, version 1 and one visible group per backend. The demo selects only two cases. Use the setup below to run the full suite, which also includes Chromium.
 
-The [test launcher](tests/server/engines.ts) creates disposable clusters under `.tools/phase3` on temporary loopback ports, generates a PostgreSQL password and stops its processes on normal teardown. MongoDB runs as a single-member test replica set without database authentication, visible to local processes. Use only synthetic data. No existing database URL or application credentials are used. Fetch requests run in-process. No HTTP listener is started.
+The [test launcher](tests/server/engines.ts) creates disposable clusters under `.tools/phase3` on temporary loopback ports, generates a PostgreSQL password and stops its processes on normal teardown. MongoDB runs as a single-member test replica set without database authentication, visible to local processes. Use only synthetic data. No existing database URL or application credentials are used. The server-only demo invokes Fetch in process. The sync demo also starts a temporary loopback HTTP listener.
 
 Read [the server contract](docs/api/server.md), [the Phase 3 brief](phases/phase-03.md) and [lessons](learn/03-server/README.md) for integration details and boundaries.
+
+## Phase 4 sync demo
+
+Use the same two database executables as Phase 3. Install the headless Chromium build once. No new environment variables are needed.
+
+```sh
+pnpm exec playwright install chromium --only-shell
+pnpm demo:sync
+```
+
+1. Watch **Chromium** exercise the [browser example](docs/api/sync-example.ts) in two independent contexts against PostgreSQL. A clerk adds Asha offline. The first reconnect reaches the server and loses the HTTP reply. A reload and another reconnect leave one committed change and two matching databases.
+2. Read the **PostgreSQL** and **MongoDB** summaries. Each run loses a receipt, reopens the sender and interrupts the receiver after one page. The receiver resumes for two more pages, edits a customer and deletes another. Both copies finish with one customer, stock 3 and zero pending groups.
+3. The demo selects three tests. Run `pnpm test:server` for all server cases. These are automated demonstrations. The ordinary playground stays local. Use the [sync guide](docs/api/sync.md) and [step-by-step lessons](learn/04-sync/README.md) to trace the real requests.
 
 ## Use the SDK
 
@@ -103,6 +115,7 @@ Run the related [walkthrough with rollback](docs/api/example.ts) using `pnpm exe
 apps/playground            Vite, TypeScript and the synthetic business schema
 packages/core              schema → collection methods → storage contract
 packages/storage-indexeddb Dexie adapter → browser IndexedDB
+packages/sync              explicit push, pull, HTTP transport and reconnect
 packages/protocol          wire types, independent of browser and database drivers
 packages/server            authenticated Fetch handler and transaction contract
 packages/postgres          PostgreSQL managed writes and feed
@@ -114,6 +127,8 @@ tests/types.ts             compiler rejection cases
 docs/api, docs/decisions   guarantees and trade-offs
 learn/01-local-database    16 lessons and experiments
 learn/02-outbox            transaction traces, migration, dependency labs and review
+learn/03-server            managed writes, replay and pagination
+learn/04-sync              two-client demo, checkpoints and recovery experiments
 ```
 
 | Command                                              | Purpose                                                                              |
@@ -121,7 +136,8 @@ learn/02-outbox            transaction traces, migration, dependency labs and re
 | `pnpm exec playwright install chromium --only-shell` | Install the browser used by the headless suite                                       |
 | `pnpm build`                                         | Compile all SDK and backend packages, type-check consumers and bundle the playground |
 | `pnpm test`                                          | Run Vitest, including fake IndexedDB                                                 |
-| `pnpm test:server`                                   | Both database contracts and unsupported topology checks                              |
+| `pnpm test:server`                                   | Database contracts, topology checks, sync and Chromium HTTP                          |
+| `pnpm demo:sync`                                     | Replay, interruption and browser reconnect                                           |
 | `pnpm demo:server`                                   | Lost-response demonstration on both engines                                          |
 | `pnpm test:e2e`                                      | Build, serve on loopback port 4173, exercise Chromium and close the server           |
 | `pnpm typecheck`                                     | Check strict TypeScript, negative tests and example                                  |
@@ -131,6 +147,6 @@ learn/02-outbox            transaction traces, migration, dependency labs and re
 
 ## Boundaries and project guides
 
-Storage belongs to this origin and profile. Users can clear it and the browser can evict it. A local commit has no remote backup. The internal v1 upgrade keeps the same business schema. Business schema migrations and live cross-tab subscriptions remain future work. Reads materialize result sets. Keep transaction callbacks short and await only scoped database operations. A timer or network request may allow early commit.
+Storage belongs to this origin and profile. Users can clear it and the browser can evict it. A local commit alone gives no remote backup. The internal v1 upgrade keeps the same business schema. Business schema migrations and live cross-tab subscriptions remain future work. Reads materialize result sets. Keep transaction callbacks short and await only scoped database operations. A timer or network request may allow early commit.
 
-Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md), [Phase 2 brief](phases/phase-02.md) and [Phase 3 brief](phases/phase-03.md). See [contributing](CONTRIBUTING.md) before changing the API.
+Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md), [Phase 2 brief](phases/phase-02.md), [Phase 3 brief](phases/phase-03.md) and [Phase 4 brief](phases/phase-04.md). See [contributing](CONTRIBUTING.md) before changing the API.

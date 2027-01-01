@@ -8,6 +8,11 @@ export type ErrorCode =
   | "DEPENDENCY"
   | "OUTBOX"
   | "TRANSACTION"
+  | "SYNC_SCOPE"
+  | "SYNC_BASE"
+  | "SYNC_RESPONSE"
+  | "SYNC_PENDING"
+  | "SYNC_STALE"
   | "STORAGE";
 export class ReplixError extends Error {
   constructor(

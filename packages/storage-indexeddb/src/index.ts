@@ -64,16 +64,18 @@ function connect(db: Dexie): Connection {
     async entries(groupId) {
       outside();
       const table = db.table<StoredEntry, number>(outbox);
-      return groupId === undefined
-        ? table.toArray()
-        : table.where("groupId").equals(groupId).toArray();
+      const entries =
+        groupId === undefined
+          ? table.toCollection()
+          : table.where("groupId").equals(groupId);
+      return entries.filter((row) => !row.accepted).toArray();
     },
     async run(names, mode, work) {
       outside();
       const tables = names.map(tableName);
       // Native scopes cannot grow after a transaction starts. All writers share
       // this store, so concurrent tabs also share one mutation order.
-      if (mode === "rw") tables.push(outbox);
+      if (mode === "rw") tables.push(outbox, meta);
       let aborted: ReplixError | undefined;
       try {
         return await db.transaction(mode, tables, async (tx) => {
@@ -109,7 +111,23 @@ function connect(db: Dexie): Connection {
             number,
             Omit<StoredEntry, "sequence">
           >(outbox);
+          // Metadata, the outbox and participating records share the transaction.
+          // Prefix sync keys so the schema signature cannot be overwritten.
+          const metadata = tx.table<unknown, string>(meta);
           const journal: Journal = {
+            pending: () => log.filter((row) => !row.accepted).toArray(),
+            async accept(groupId) {
+              await log
+                .where("groupId")
+                .equals(groupId)
+                .modify({ accepted: true });
+            },
+            async read<T>(key: string) {
+              return (await metadata.get("sync:" + key)) as T | undefined;
+            },
+            async save(key, value) {
+              await metadata.put(value, "sync:" + key);
+            },
             newId: () => crypto.randomUUID(),
             hasGroup: async (id) =>
               (await log.where("groupId").equals(id).count()) > 0,

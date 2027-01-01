@@ -1,6 +1,6 @@
 # Phase 3 · Managed server API
 
-The [executable example](server-example.ts) is a host integration using the [public types](../../packages/protocol/src/index.ts). Run `pnpm demo:server` from the [configured workspace](../../README.md). Requests pass through the Fetch handler in process. PostgreSQL and MongoDB are real local processes. The browser and its [pending outbox](outbox.md) are still independent.
+The [executable example](server-example.ts) is a host integration using the [public types](../../packages/protocol/src/index.ts). Run `pnpm demo:server` from the [configured workspace](../../README.md). Requests pass through the Fetch handler in process. PostgreSQL and MongoDB are real local processes. The [Phase 4 client](sync.md) connects the [pending outbox](outbox.md) to this handler. It adds an optional `X-Replix-Scope` header containing `encodeURIComponent(JSON.stringify([tenant, subject]))`. A mismatch with the verified identity returns FORBIDDEN. This check can only narrow access. Earlier requests without that header retain the original authentication and permission checks.
 
 ## Integration
 
@@ -85,7 +85,7 @@ Use the returned `next` value as `after` for the same tenant and access scope. T
 
 A page includes only groups containing a readable collection and only the authorized changes within each group. A mixed group can therefore be a projection of the full transaction. A page boundary never splits its visible changes. A cursor is a random group locator scoped by tenant and current read permissions, not an access credential. Unknown, foreign or fully hidden anchors fail with CURSOR. Empty pages keep the supplied cursor. The extra lookahead group determines `hasMore` at read time. A later request may find new commits even after a false result.
 
-Use a fresh read from null after access changes. A still-visible anchor cannot discover historical records newly authorized behind it. Browser resnapshot, checkpoint persistence and removal of revoked cached data are future work.
+Use a fresh read from null after access changes. A still-visible anchor cannot discover historical records newly authorized behind it. Phase 4 persists the checkpoint. Browser resnapshot and removal of revoked cached data remain future work.
 
 ## Failure handling
 

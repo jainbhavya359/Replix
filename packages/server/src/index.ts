@@ -179,6 +179,15 @@ export function createHandler(options: ServerOptions) {
       if (!user) throw new ServerError("UNAUTHENTICATED");
       identifier(user.tenant);
       identifier(user.subject);
+      // A refreshed token can belong to another account. Only the verified user
+      // grants access. The optional client expectation can further restrict it.
+      const expected = request.headers.get("x-replix-scope");
+      if (
+        expected !== null &&
+        expected !==
+          encodeURIComponent(JSON.stringify([user.tenant, user.subject]))
+      )
+        throw new ServerError("FORBIDDEN");
       const principal: Principal = {
         ...user,
         grants: Object.fromEntries(

@@ -24,10 +24,13 @@
 | Idempotency        | Replaying an accepted request returns its saved receipt with one managed effect    |
 | Mutation group     | Operations committed by one local transaction, identified by a stable ID           |
 | Dependency         | An earlier group whose effects a later group relies on                             |
-| Local base version | Number of earlier queued operations on one collection and document ID              |
+| Local base version | Count of earlier local operations on the same key, including accepted operations   |
 | Sequence           | Browser-assigned position of an outbox entry inside its database                   |
 | Principal          | Verified subject, tenant and collection permissions supplied by the host           |
 | Receipt            | Saved result of an accepted group, including operation IDs and versions            |
 | Base version       | Authoritative record revision that the writer expects before applying an edit      |
 | Tombstone          | A deletion marker that retains the document ID and server version                  |
-| Checkpoint         | Opaque position for the change feed. Browser persistence is future work            |
+| Checkpoint         | Opaque feed position committed with its downloaded records                         |
+| Prepared request   | Exact upload stored until its matching receipt commits locally                     |
+| Sync scope         | Stable origin, tenant and subject bound to one local database                      |
+| Echo               | A downloaded revision already accounted for locally                                |

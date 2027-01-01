@@ -1,10 +1,10 @@
 # Local outbox API
 
-A pending mutation is a stored description of a business write. The SDK records it automatically. The browser has no sender or delivery state machine. The [Phase 3 server API](server.md) runs separately. All entries are pending. [Run the example](outbox-example.ts) with `pnpm exec vitest run tests/contracts/outbox-example.test.ts`.
+A pending mutation is a stored description of a business write. The SDK records it automatically. With the optional [sync client](sync.md), a matching server receipt moves a group out of pending results. Local-only users keep every group pending. [Run the example](outbox-example.ts) with `pnpm exec vitest run tests/contracts/outbox-example.test.ts`.
 
 ## Public surface
 
-- `await db.outbox.list()` reads all committed groups in increasing sequence order. `await db.outbox.get(id)` reads one group by its ID, or returns undefined. Supply a nonblank string. Both return detached snapshots, require an open handle and run outside transaction callbacks. No public append, acknowledge, discard or purge methods.
+- `await db.outbox.list()` reads all pending groups in increasing sequence order. `await db.outbox.get(id)` reads one group by its ID, or returns undefined. Supply a nonblank string. Both return detached snapshots, require an open handle and run outside transaction callbacks. The outbox is read-only. The trusted replication interface handles acknowledgements.
 - `db.transaction(names, work, { dependsOn: [parentId] })` accepts optional explicit parent group IDs. Existing two-argument calls work. Empty options and an empty dependency list are valid. IDs are deduplicated. Wrong types, blank IDs or unknown options fail with VALIDATION. A well-formed ID absent from this database fails with DEPENDENCY before invoking work.
 - `tx.groupId` is reserved for this transaction. Return it from a writing callback to obtain it after commit. A read-only callback can return its unused ID, but the ID has no stored group and cannot satisfy dependencies. Standalone CRUD retains its original return types.
 - Each group exposes `id`, `sequence`, `dependsOn` and an ordered `mutations` array. The sequence is the native key of the first operation. An eight-row first batch can give the next group sequence 9. Use the stable UUID as the group's identity. Playground labels such as Group 2 are display positions.
@@ -15,7 +15,7 @@ A pending mutation is a stored description of a business write. The SDK records 
 | `collection`, `documentId` | Together identify one business record in this database                                                                                                                  |
 | `operation`, `value`       | Insert or update carries the full saved document. Delete carries null and retains the record ID                                                                         |
 | `localBaseVersion`         | Number of previous mutations for this record in the local log. Zero on first capture, including a first edit to a legacy row. Increments across deletion and recreation |
-| `serverBaseVersion`        | Always null. No server version is known                                                                                                                                 |
+| `serverBaseVersion`        | Always null on the captured mutation. The prepared wire request resolves its base from separate revision metadata                                                       |
 
 Use a browser supporting `crypto.randomUUID()` such as the tested Chromium on localhost. No environment variables, credentials or network requests are required for capture.
 
@@ -43,6 +43,8 @@ Each mutation is an independent physical entry with an auto-increment sequence. 
 
 Opening a matching v1 database performs a one-way native upgrade to v2. It checks store layouts and the v1 schema signature inside the version-change transaction before creating the empty outbox. Old rows remain untouched. An edit or delete after upgrade produces the corresponding operation with an unknown server base. There is no historical backfill or assumption that legacy data exists remotely. A future integration must decide how to bootstrap those rows.
 
-A mismatch aborts the v1 upgrade. Newer databases and mismatched v2 layouts fail with SCHEMA. A blocked upgrade emits an open diagnostic and waits for old connections to close. **Older SDK builds cannot open v2.** Deploy compatible clients together. There is no downgrade or automatic business-schema migration. This also changes the low-level [storage contract](../../packages/core/src/storage.ts). Adapters must provide outbox reads, blocked-open reporting, and an atomic journal for every write scope.
+A mismatch aborts the v1 upgrade. Newer databases and mismatched v2 layouts fail with SCHEMA. A blocked upgrade emits an open diagnostic and waits for old connections to close. **Phase 1 builds cannot open v2.** Deploy compatible clients together. There is no downgrade or automatic business-schema migration. This also changes the low-level [storage contract](../../packages/core/src/storage.ts). Adapters must provide outbox reads, blocked-open reporting, and an atomic journal for every write scope.
+
+Phase 4 retains v2. Accepted rows carry an optional `accepted: true` flag and still satisfy dependencies. The private `_replix` store also holds sync metadata. Earlier v2 clients will misreport accepted groups as pending. Upgrade clients together before enabling sync. Custom adapters must implement the [extended journal](../../packages/core/src/outbox.ts), filter public reads and share metadata, queue and record commits. Acknowledgement retains old values. Database deletion removes them.
 
 See [the Phase 2 lessons](../../learn/02-outbox/README.md) for a source trace and runnable failure cases.

@@ -1,6 +1,6 @@
 # Architecture and decisions
 
-Phases 1 and 2 implement the local path including the outbox. Phase 3 implements the [server contract](docs/api/server.md) and two managed adapters. See [Progress](PROGRESS.md) for evidence and [API semantics](docs/api/README.md) for guarantees. The client transport between them is future work.
+Phases 1 and 2 implement the local path including the outbox. Phase 3 implements the [server contract](docs/api/server.md) and two managed adapters. See [Progress](PROGRESS.md) for evidence and [API semantics](docs/api/README.md) for guarantees. Phase 4 connects the two through the [optional sync client](docs/api/sync.md).
 
 ```mermaid
 flowchart TD
@@ -11,9 +11,11 @@ flowchart TD
   subgraph Local [IndexedDB v2]
   Tx --> Records[Business stores]
   Tx --> Queue[Persistent outbox]
+  Tx --> Meta[Scope, prepared request, receipts, revisions and checkpoint]
   end
-  Queue -.-> Sync[Future sync client]
-  Sync <-.-> Server["@replix/server · authenticated Fetch API"]
+  Sync["@replix/sync"] --> Core
+  Protocol --> Sync
+  Sync <--> Server["@replix/server · authenticated Fetch API"]
   Protocol["@replix/protocol"] --> Server
   Host[Host verifier and business rules] --> Server
   Server --> Service[One managed transaction per group]
@@ -30,12 +32,12 @@ The database chosen on a device is independent of the backend. Each deployment c
 - Existing MongoDB _id and PostgreSQL numeric keys can map to unique stable client IDs. Maintain explicit mappings for related rows and nested data. Never infer arbitrary joins from a document.
 - Browser storage can be evicted or cleared. Local commit does not mean remote backup. Reopening a web app without internet will need a separate application caching strategy.
 
-## Local outbox and future replication contract
+## Local outbox and replication contract
 
-1. Implemented locally. One native transaction enlists business stores and `_outbox`. Each write is paired with a mutation before scoped success. Stable IDs identify groups and operations. The auto-increment sequence orders mutations across writers. Same-key history and explicit dependencies link earlier groups. Local base revisions count earlier mutations. The server base stays unknown until a later phase establishes authoritative versions. See [storage layout and limits](docs/api/outbox.md). The server is independent of the local outbox until Phase 4.
+1. Implemented locally. One native transaction enlists business stores and `_outbox`. Each write is paired with a mutation before scoped success. Stable IDs identify groups and operations. The auto-increment sequence orders mutations across writers. Same-key history and explicit dependencies link earlier groups. Local base revisions count earlier mutations. The client resolves server bases separately from receipts and downloaded revisions. See [storage layout and limits](docs/api/outbox.md).
 2. Implemented in `createHandler`. A host verifier supplies the subject, tenant and collection grants on each request. Core schema validation and host business rules constrain managed writes. The browser has no credentials for either database.
 3. Implemented in the server and drivers. One tenant lock covers version checks, records, unique operation claims, the receipt and the feed. A retry by the original subject with the same canonical request returns the stored receipt. Both adapters serialize positions through commit. MongoDB standalone is rejected. See [decisions](docs/decisions/phase-03.md).
-4. The server exposes committed, authorized groups with opaque continuation cursors. Future browser work must pull them and store changes and checkpoint together. Preserve pending local edits, tombstones and a resnapshot route if history expires.
+4. The server exposes committed, authorized groups with opaque continuation cursors. The client first prepares one durable request, then sends it outside IndexedDB and records its receipt in a fresh transaction. Each downloaded page commits its business rows, deletion revisions and cursor together. Overlaps with pending edits stop that page. [Phase 4 decisions](docs/decisions/phase-04.md) explain the scope binding and retry rules. History expiry and resnapshot remain future work.
 5. Future recovery work will distinguish transient failures from permanent rejection and conflicts. Avoid indefinite blocking of unrelated work. Preserve rejected payloads for authorized review. Avoid logging payloads by default.
 
 Start with writes routed through a shared transactional service. Direct edits outside it need separate capture. Later evaluate MongoDB Change Streams and PostgreSQL logical decoding, including initial snapshots, expired history, replay, ordering and feedback loops. Raw database writes may bypass Mongoose hooks or existing service validation.

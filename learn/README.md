@@ -30,3 +30,7 @@ Continue with [the local outbox](02-outbox/README.md). Trace a paired write, dra
 ## Phase 3 reading path
 
 Continue with [the managed server](03-server/README.md). Run the two database demos, inspect the wire format, follow a lost response and test the transaction boundary under concurrent writers.
+
+## Phase 4 reading path
+
+Follow [a write across two devices](04-sync/README.md). Lose an acknowledgement, interrupt a download, inspect the checkpoint and retry after a real browser reconnect.

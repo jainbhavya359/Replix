@@ -16,6 +16,8 @@ import type { Definition, Filter, Row, Schema } from "./schema.js";
 import type { Storage, Store } from "./storage.js";
 import { dependencies, inspectOutbox, startGroup } from "./outbox.js";
 import type { Outbox, TransactionOptions } from "./outbox.js";
+import { replication, type Replication } from "./replication.js";
+export type * from "./replication.js";
 export type * from "./outbox.js";
 export * from "./errors.js";
 export type * from "./schema.js";
@@ -51,6 +53,7 @@ type Scope<S extends Schema, N extends Name<S>> = {
 export interface Database<S extends Schema> extends Scope<S, Name<S>> {
   readonly name: string;
   readonly outbox: Outbox;
+  readonly replication: Replication;
   readonly engine: string;
   readonly version: number;
   isOpen(): boolean;
@@ -249,6 +252,7 @@ export async function createDatabase<const S extends Schema>({
   return {
     name,
     outbox: inspectOutbox(connection, ensureOpen),
+    replication: replication(connection, schema, ensureOpen),
     engine: connection.engine,
     version: connection.version,
     isOpen: () => connection.isOpen(),

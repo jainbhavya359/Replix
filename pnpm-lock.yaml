@@ -32,6 +32,9 @@ importers:
       '@replix/storage-indexeddb':
         specifier: workspace:*
         version: link:packages/storage-indexeddb
+      '@replix/sync':
+        specifier: workspace:*
+        version: link:packages/sync
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.8
@@ -78,7 +81,11 @@ importers:
         specifier: ^1.96.0
         version: 1.96.0
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@replix/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/mongodb:
     dependencies:
@@ -123,6 +130,15 @@ importers:
       dexie:
         specifier: ^4.3.0
         version: 4.4.7
+
+  packages/sync:
+    dependencies:
+      '@replix/core':
+        specifier: workspace:*
+        version: link:../core
+      '@replix/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
 packages:
 

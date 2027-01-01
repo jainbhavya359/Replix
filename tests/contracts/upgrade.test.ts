@@ -48,7 +48,39 @@ it("waits for an old handle, upgrades v1 in place and never invents historic mut
     row,
   ]);
   expect(await db.outbox.list()).toEqual([]);
+  await expect(
+    db.replication.apply(
+      "shop",
+      null,
+      {
+        protocol: 1,
+        next: "new",
+        hasMore: false,
+        groups: [
+          {
+            groupId: "group",
+            changes: [
+              {
+                id: "operation",
+                collection: "customers",
+                documentId: row.id,
+                operation: "insert",
+                version: 1,
+                value: { ...row, city: "Mumbai" },
+              },
+            ],
+          },
+        ],
+      },
+      1,
+    ),
+  ).rejects.toMatchObject({ code: "SYNC_PENDING" });
+  expect(await db.collection("customers").get(row.id)).toEqual(row);
   await db.collection("customers").update(row.id, { city: "Pune" });
+  const group = (await db.outbox.list())[0]!;
+  await expect(db.replication.prepare("shop", group.id)).rejects.toMatchObject({
+    code: "SYNC_BASE",
+  });
   expect((await db.outbox.list())[0]?.mutations[0]).toMatchObject({
     localBaseVersion: 0,
     operation: "update",

@@ -7,7 +7,8 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "sdk": "tsc -b packages/storage-indexeddb packages/mongodb packages/postgres",
+    "sdk": "tsc -b packages/storage-indexeddb packages/sync packages/mongodb packages/postgres",
+    "demo:sync": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"sync demo\"",
     "test:server": "pnpm sdk && vitest run tests/server",
     "demo:server": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"demo receipt\"",
     "dev": "pnpm sdk && vite apps/playground",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.58.2",
+    "@replix/sync": "workspace:*",
     "@replix/protocol": "workspace:*",
     "@replix/server": "workspace:*",
     "@replix/postgres": "workspace:*",

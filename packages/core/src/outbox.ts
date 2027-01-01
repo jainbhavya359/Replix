@@ -10,7 +10,7 @@ export type Mutation = {
   readonly documentId: string;
   /** Number of prior local mutations of this key, including deletes. */
   readonly localBaseVersion: number;
-  /** Phase 2 has no server checkpoint from which to infer a revision. */
+  /** Captured locally. The prepared request resolves the authoritative base separately. */
   readonly serverBaseVersion: null;
 } & (
   | { readonly operation: "insert" | "update"; readonly value: Document }
@@ -31,8 +31,14 @@ export interface Outbox {
 // One physical row per operation keeps a batch append linear in its payload size.
 // The first sequence in a group is its sort key. It need not be consecutive.
 export type Entry = Mutation & { groupId: string; dependsOn: string[] };
-export type StoredEntry = Entry & { sequence: number };
-export interface Journal {
+export type StoredEntry = Entry & { sequence: number; accepted?: true };
+export interface SyncJournal {
+  pending(): Promise<StoredEntry[]>;
+  accept(groupId: string): Promise<void>;
+  read<T>(key: string): Promise<T | undefined>;
+  save(key: string, value: unknown): Promise<void>;
+}
+export interface Journal extends SyncJournal {
   newId(): string;
   hasGroup(id: string): Promise<boolean>;
   last(
@@ -134,29 +140,7 @@ export function inspectOutbox(
     const entries = await connection.entries(id).catch((cause) => {
       throw failure(cause);
     });
-    // The adapter returns detached entries in sequence order. Map preserves first appearance.
-    const groups = new Map<
-      string,
-      {
-        id: string;
-        sequence: number;
-        parents: Set<string>;
-        mutations: Mutation[];
-      }
-    >();
-    for (const { groupId, sequence, dependsOn, ...mutation } of entries) {
-      let group = groups.get(groupId);
-      if (!group) {
-        group = { id: groupId, sequence, parents: new Set(), mutations: [] };
-        groups.set(groupId, group);
-      }
-      for (const parent of dependsOn) group.parents.add(parent);
-      group.mutations.push(mutation);
-    }
-    return Array.from(groups.values(), ({ parents, ...group }) => ({
-      ...group,
-      dependsOn: [...parents],
-    }));
+    return groupEntries(entries);
   }
   return {
     list: () => read(),
@@ -165,4 +149,29 @@ export function inspectOutbox(
       return (await read(id))[0];
     },
   };
+}
+export function groupEntries(entries: StoredEntry[]): MutationGroup[] {
+  // The adapter returns detached entries in sequence order. Map preserves first appearance.
+  const groups = new Map<
+    string,
+    {
+      id: string;
+      sequence: number;
+      parents: Set<string>;
+      mutations: Mutation[];
+    }
+  >();
+  for (const { groupId, sequence, dependsOn, ...mutation } of entries) {
+    let group = groups.get(groupId);
+    if (!group) {
+      group = { id: groupId, sequence, parents: new Set(), mutations: [] };
+      groups.set(groupId, group);
+    }
+    for (const parent of dependsOn) group.parents.add(parent);
+    group.mutations.push(mutation);
+  }
+  return Array.from(groups.values(), ({ parents, ...group }) => ({
+    ...group,
+    dependsOn: [...parents],
+  }));
 }
