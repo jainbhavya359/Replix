@@ -7,12 +7,19 @@ import {
 } from "@replix/sync";
 
 // The host chooses a separate local database per account and supplies live credentials.
-export async function openShop(name: string, account: HttpOptions) {
+export async function openShop(
+  name: string,
+  account: HttpOptions,
+  customerPolicy?: "fields",
+) {
   const db = await createDatabase({
     name,
     storage: indexedDBStorage(),
     schema: {
-      customers: { fields: { name: "nonempty" } },
+      customers: {
+        fields: { name: "nonempty" },
+        ...(customerPolicy ? { policy: customerPolicy } : {}),
+      },
       products: { fields: { stock: "uint" } },
     },
   });

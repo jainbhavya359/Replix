@@ -16,7 +16,7 @@ declare global {
 }
 
 export function browserContract(connect: () => Promise<Backend>) {
-  it("sync demo in Chromium reconnects over HTTP and replays a lost receipt", async () => {
+  it("sync demo and conflict demo in Chromium handle reconnect, replay and review", async () => {
     const backend = await connect();
     const { tenant, subject, token, handle } = demoSession(backend);
     // Bundle the documented browser entry from public workspace exports.
@@ -101,12 +101,16 @@ export function browserContract(connect: () => Promise<Backend>) {
         await page.goto(origin);
         await page.evaluate(
           async ({ tenant, subject, token }) => {
-            window.shop = await window.demo.openShop("shop", {
-              baseUrl: location.origin,
-              tenant,
-              subject,
-              token: () => token,
-            });
+            window.shop = await window.demo.openShop(
+              "shop",
+              {
+                baseUrl: location.origin,
+                tenant,
+                subject,
+                token: () => token,
+              },
+              "fields",
+            );
           },
           { tenant, subject, token },
         );
@@ -180,6 +184,45 @@ export function browserContract(connect: () => Promise<Backend>) {
       }
       console.info(
         "Chromium sync demo • offline write → dropped HTTP reply → reload → reconnect • 1 effect, 2 matching databases",
+      );
+      // Diverge while disconnected from the other writer, then reload the dispute.
+      await b.context().setOffline(true);
+      await b.evaluate(() =>
+        window.shop.customers.update("a", { name: "Device B" }),
+      );
+      await a.evaluate(async () => {
+        await window.shop.customers.update("a", { name: "Device A" });
+        await window.shop.client.sync();
+      });
+      expect(await reconnect(b)).toBe("REVIEW");
+      await visit(b);
+      const issue = await b.evaluate(
+        async () => (await window.shop.client.conflicts())[0]!,
+      );
+      expect(issue).toMatchObject({
+        base: { name: "Asha" },
+        local: { name: "Device B" },
+        remote: { name: "Device A" },
+        fields: ["name"],
+      });
+      await b.evaluate(async (id) => {
+        await window.shop.client.resolve(id, { fields: { name: "local" } });
+        await window.shop.client.sync();
+      }, issue.id);
+      await a.evaluate(() => window.shop.client.pull());
+      for (const page of [a, b]) {
+        expect(
+          await page.evaluate(() => window.shop.customers.get("a")),
+        ).toEqual({ id: "a", name: "Device B" });
+        expect(
+          await page.evaluate(() => window.shop.client.conflicts()),
+        ).toEqual([]);
+        expect(await page.evaluate(() => window.shop.db.outbox.list())).toEqual(
+          [],
+        );
+      }
+      console.info(
+        "Chromium conflict demo • offline candidates survived reload • both devices show the chosen name",
       );
     } finally {
       await browser.close();

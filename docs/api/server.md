@@ -38,6 +38,8 @@ The [shop example](server-example.ts) declares its own server schema. The synthe
 | update    | Live document and exact positive server base             | Complete validated replacement, next version |
 | delete    | Live document, exact positive server base and null value | Null tombstone, next version                 |
 
+With an [append-only schema](conflicts.md) the handler removes update and delete from the effective collection grants. Direct attempts fail with FORBIDDEN. Field merging happens on the device. The service still checks the current version and applies the host rule to every new effect.
+
 Within one group each mutation sees prior provisional writes in array order. A delete keeps the key reserved. There is no resurrection policy. The body must be UTF-8 JSON of at most 256 KiB with no extra envelope or mutation fields. IDs are nonblank strings up to 128 UTF-16 code units. Use unique opaque IDs without identifying information. Send 1–100 mutations with distinct operation IDs, and 0–100 distinct parent group IDs. Document values use [core validation](README.md), must match the envelope ID, have at most 32 levels below the root and exclude NUL and unpaired surrogate code units. JSON parsing uses JavaScript numeric precision.
 
 The response on commit or identical retry is HTTP 200.

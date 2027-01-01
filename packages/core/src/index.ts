@@ -19,6 +19,8 @@ import type { Outbox, TransactionOptions } from "./outbox.js";
 import { replication, type Replication } from "./replication.js";
 export type * from "./replication.js";
 export type * from "./outbox.js";
+export type { Conflict, Resolution } from "./conflicts.js";
+export { stockMovements, reconcileStock, type StockMovement } from "./stock.js";
 export * from "./errors.js";
 export type * from "./schema.js";
 export type * from "./storage.js";
@@ -172,7 +174,11 @@ export async function createDatabase<const S extends Schema>({
             if (!journal)
               throw new TransactionError("Write scope requires an outbox");
             const group = await startGroup(journal, []);
-            return work(group.track(key, store(key)), value, event);
+            return work(
+              group.track(key, store(key), schema[key]!.policy),
+              value,
+              event,
+            );
           });
         }
         event.outcome = session
@@ -300,7 +306,7 @@ export async function createDatabase<const S extends Schema>({
             const group = await startGroup(journal, parents);
             // Every collection in this callback shares the same group ID.
             const session: Session = {
-              store: (key) => group.track(key, store(key)),
+              store: (key) => group.track(key, store(key), schema[key]!.policy),
               active: true,
               tail: Promise.resolve(),
             };

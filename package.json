@@ -8,6 +8,7 @@
   },
   "scripts": {
     "sdk": "tsc -b packages/storage-indexeddb packages/sync packages/mongodb packages/postgres",
+    "demo:conflicts": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"conflict demo\"",
     "demo:sync": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"sync demo\"",
     "test:server": "pnpm sdk && vitest run tests/server",
     "demo:server": "pnpm sdk && vitest run tests/server --reporter=verbose --hideSkippedTests --disableConsoleIntercept -t \"demo receipt\"",

@@ -68,7 +68,7 @@ function connect(db: Dexie): Connection {
         groupId === undefined
           ? table.toCollection()
           : table.where("groupId").equals(groupId);
-      return entries.filter((row) => !row.accepted).toArray();
+      return entries.filter((row) => !row.accepted && !row.cancelled).toArray();
     },
     async run(names, mode, work) {
       outside();
@@ -115,7 +115,14 @@ function connect(db: Dexie): Connection {
           // Prefix sync keys so the schema signature cannot be overwritten.
           const metadata = tx.table<unknown, string>(meta);
           const journal: Journal = {
-            pending: () => log.filter((row) => !row.accepted).toArray(),
+            pending: () =>
+              log.filter((row) => !row.accepted && !row.cancelled).toArray(),
+            async cancel(groupId) {
+              await log
+                .where("groupId")
+                .equals(groupId)
+                .modify({ cancelled: true });
+            },
             async accept(groupId) {
               await log
                 .where("groupId")
@@ -129,8 +136,12 @@ function connect(db: Dexie): Connection {
               await metadata.put(value, "sync:" + key);
             },
             newId: () => crypto.randomUUID(),
-            hasGroup: async (id) =>
-              (await log.where("groupId").equals(id).count()) > 0,
+            hasGroup: async (id, includeCancelled = false) =>
+              (await log
+                .where("groupId")
+                .equals(id)
+                .filter((row) => includeCancelled || !row.cancelled)
+                .count()) > 0,
             // Equal compound keys tie on native sequence, so last() also finds
             // deletions after the corresponding business row has disappeared.
             last: (collection, id) =>

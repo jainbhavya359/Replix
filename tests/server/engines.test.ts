@@ -3,6 +3,7 @@ import { mongoBackend } from "@replix/mongodb";
 import { postgresBackend } from "@replix/postgres";
 import { postgresFixture, mongoFixture } from "./engines.js";
 import { browserContract } from "./browser.js";
+import { conflictContract } from "./conflicts.js";
 import { syncContract } from "./sync.js";
 import { contract } from "./suite.js";
 
@@ -17,6 +18,7 @@ describe("PostgreSQL", () => {
   contract("PostgreSQL", () => postgresBackend(instance.pool));
   browserContract(() => postgresBackend(instance.pool));
   syncContract("PostgreSQL", () => postgresBackend(instance.pool));
+  conflictContract("PostgreSQL", () => postgresBackend(instance.pool));
 });
 describe("MongoDB replica set", () => {
   let instance: Awaited<ReturnType<typeof mongoFixture>>;
@@ -28,6 +30,7 @@ describe("MongoDB replica set", () => {
   }, 60000);
   contract("MongoDB", () => mongoBackend(instance.db));
   syncContract("MongoDB", () => mongoBackend(instance.db));
+  conflictContract("MongoDB", () => mongoBackend(instance.db));
 });
 it("rejects standalone MongoDB before provisioning", async () => {
   const instance = await mongoFixture(false);

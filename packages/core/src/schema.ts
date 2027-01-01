@@ -1,18 +1,20 @@
 import { ReplixError, ValidationError } from "./errors.js";
 
-type Scalar = "string" | "nonempty" | "number" | "uint" | "boolean";
+type Scalar =
+  "string" | "nonempty" | "number" | "uint" | "nonzeroInt" | "boolean";
 type Value =
   Scalar | { object: Fields } | { array: Value } | { nullable: Value };
 type Field = Value | { optional: Value };
 type Fields = Readonly<Record<string, Field>>;
 export type Definition = {
   readonly fields: Fields;
+  readonly policy?: "fields" | "appendOnly";
   readonly indexes?: readonly string[];
 };
 export type Schema = Readonly<Record<string, Definition>>;
 type Infer<F> = F extends "string" | "nonempty"
   ? string
-  : F extends "uint" | "number"
+  : F extends "uint" | "number" | "nonzeroInt"
     ? number
     : F extends "boolean"
       ? boolean
@@ -106,7 +108,16 @@ function inspectField(
   optional: boolean,
 ): asserts field is Field {
   if (typeof field === "string") {
-    check(["string", "nonempty", "boolean", "uint", "number"].includes(field));
+    check(
+      [
+        "string",
+        "nonempty",
+        "boolean",
+        "uint",
+        "number",
+        "nonzeroInt",
+      ].includes(field),
+    );
     return;
   }
   record(field);
@@ -146,7 +157,13 @@ export function inspectSchema(input: Schema) {
     for (const [name, def] of Object.entries(schema)) {
       identifier(name);
       record(def);
-      check(Object.keys(def).every((k) => k === "fields" || k === "indexes"));
+      check(
+        Object.keys(def).every(
+          (k) => k === "fields" || k === "indexes" || k === "policy",
+        ),
+      );
+      if ("policy" in def)
+        check(def.policy === "fields" || def.policy === "appendOnly");
       inspectFields(def.fields);
       check(!("id" in def.fields));
       if ("indexes" in def) {
@@ -181,6 +198,8 @@ function validateValue(value: unknown, field: Value): void {
     switch (field) {
       case "nonempty":
         return validId(value);
+      case "nonzeroInt":
+        return check(Number.isSafeInteger(value) && value !== 0);
       case "uint":
         return check(
           typeof value === "number" &&

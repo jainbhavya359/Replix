@@ -30,6 +30,10 @@
 | Receipt            | Saved result of an accepted group, including operation IDs and versions            |
 | Base version       | Authoritative record revision that the writer expects before applying an edit      |
 | Tombstone          | A deletion marker that retains the document ID and server version                  |
+| Three-way merge    | Compare the original, local and incoming values to identify independent changes    |
+| Delivery draft     | Proposed value for an existing mutation after a merge or review                    |
+| Review ID          | Identifier for one current dispute, invalidated by replacement or resolution       |
+| Movement           | An immutable signed quantity change identified by a business event ID              |
 | Checkpoint         | Opaque feed position committed with its downloaded records                         |
 | Prepared request   | Exact upload stored until its matching receipt commits locally                     |
 | Sync scope         | Stable origin, tenant and subject bound to one local database                      |

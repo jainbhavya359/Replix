@@ -19,6 +19,8 @@ A pending mutation is a stored description of a business write. The SDK records 
 
 Use a browser supporting `crypto.randomUUID()` such as the tested Chromium on localhost. No environment variables, credentials or network requests are required for capture.
 
+For a [field policy](conflicts.md) an edit or delete also carries a detached `before` document. The original captured value can differ from the delivery draft after a merge. Inspect pending reviews through `client.conflicts()`. Explicit cancellation hides all retired entries from pending reads while retaining history. Cancelled groups cannot be dependency parents.
+
 ## What enters the log?
 
 | Operation                                                                       | Pending work after commit                                                                                                                   |

@@ -3,9 +3,21 @@ import { ReplixError, failure } from "./errors.js";
 import {
   groupEntries,
   type SyncJournal,
+  type Journal,
+  type StoredEntry,
   type MutationGroup,
 } from "./outbox.js";
-import { document, snapshot, type Schema } from "./schema.js";
+import {
+  draft,
+  key,
+  rebase,
+  resolveReview,
+  reviews,
+  reviewKey,
+  type Conflict,
+  type Resolution,
+} from "./conflicts.js";
+import { document, snapshot, type Schema, type Definition } from "./schema.js";
 import type { Connection, Store } from "./storage.js";
 
 export interface SyncStatus {
@@ -17,6 +29,9 @@ export interface SyncStatus {
 /** Trusted local half of synchronization. Each call is one short transaction. */
 export interface Replication {
   status(scope: string): Promise<SyncStatus>;
+  conflicts(scope: string): Promise<Conflict[]>;
+  resolve(scope: string, id: string, choice: Resolution): Promise<void>;
+  rejected(scope: string, request: Commit): Promise<boolean>;
   prepare(scope: string, groupId: string): Promise<Commit>;
   acknowledge(scope: string, receipt: Receipt): Promise<void>;
   apply(
@@ -28,10 +43,6 @@ export interface Replication {
 }
 
 type Revision = { version: number; deleted: boolean };
-function key(row: { collection: string; documentId: string }) {
-  // JSON tuples keep identifiers containing separators distinct.
-  return "revision:" + JSON.stringify([row.collection, row.documentId]);
-}
 
 async function buildRequest(
   log: SyncJournal,
@@ -46,6 +57,11 @@ async function buildRequest(
   // Predict only the next base inside this group. Persist revisions on receipt.
   const prior = new Map<string, Revision>();
   for (const row of group.mutations) {
+    if (await log.read(reviewKey(row)))
+      throw new ReplixError(
+        "REVIEW",
+        "Resolve pending conflicts before uploading",
+      );
     const { id, collection, documentId, operation, value } = row;
     const identity = { id, collection, documentId };
     const current = prior.get(key(row)) ?? (await log.read<Revision>(key(row)));
@@ -59,10 +75,13 @@ async function buildRequest(
           "No live server revision for this edit",
         );
       const baseVersion = current.version;
+      const proposed = (await draft(log, row)).value;
+      if (operation === "update" && !proposed)
+        throw new ReplixError("SYNC_BASE", "Missing proposed update");
       mutations.push(
         operation === "delete"
           ? { ...identity, operation, baseVersion, value: null }
-          : { ...identity, operation, baseVersion, value },
+          : { ...identity, operation, baseVersion, value: proposed! },
       );
       prior.set(key(row), {
         version: baseVersion + 1,
@@ -181,25 +200,37 @@ function validatePage(
 }
 
 async function applyChange(
-  log: SyncJournal,
+  log: Journal,
   store: Store,
-  pending: Set<string>,
+  pending: Map<string, StoredEntry[]>,
+  prepared: Set<string>,
+  def: Definition,
   change: Change,
 ) {
   const name = key(change);
   const current = await log.read<Revision>(name);
   // A receipt may put this key ahead of the feed, even with a newer local edit.
   if (current && current.version >= change.version) return;
-  if (pending.has(name) || (!current && (await store.get(change.documentId)))) {
+  const rows = pending.get(name);
+  // A missing reply can mean the server already accepted this exact attempt.
+  // A pull cannot rewrite it until a receipt or definitive rejection arrives.
+  if (
+    prepared.has(name) ||
+    (rows && !def.policy) ||
+    (!rows && !current && (await store.get(change.documentId)))
+  ) {
     throw new ReplixError("SYNC_PENDING", "Remote change overlaps local work");
   }
   check(!current?.deleted && change.version === (current?.version ?? 0) + 1);
+  check(def.policy !== "appendOnly" || change.operation === "insert");
   // Raw stores bypass startGroup, so remote writes cannot echo into the outbox.
-  if (change.value === null) await store.remove(change.documentId);
+  if (rows) await rebase(log, store, def, rows, change.version, change.value);
+  else if (change.value === null) await store.remove(change.documentId);
   else await store.put(change.value);
   await log.save(name, {
     version: change.version,
     deleted: change.operation === "delete",
+    ...(def.policy ? { value: change.value } : {}),
   });
 }
 
@@ -211,7 +242,7 @@ export function replication(
   async function run<T>(
     scope: string,
     names: string[],
-    work: (log: SyncJournal, store: (name: string) => Store) => Promise<T>,
+    work: (log: Journal, store: (name: string) => Store) => Promise<T>,
   ) {
     ensureOpen();
     return connection
@@ -246,6 +277,37 @@ export function replication(
         ],
         prepared: (await log.read<Commit>("prepared"))?.groupId ?? null,
       })),
+    conflicts: (scope) =>
+      run(scope, [], async (log) => reviews(log, await log.pending())),
+    async resolve(scope, id, input) {
+      const choice = snapshot(input) as Resolution;
+      await run(scope, Object.keys(schema), async (log, store) => {
+        const pending = await log.pending();
+        const issue = (await reviews(log, pending)).find(
+          (item) => item.id === id,
+        );
+        if (!issue) throw new ReplixError("SYNC_STALE", "Review has changed");
+        await resolveReview(
+          log,
+          store(issue.collection),
+          schema[issue.collection]!,
+          pending,
+          issue,
+          choice,
+        );
+      });
+    },
+    rejected: (scope, request) =>
+      run(scope, [], async (log) => {
+        const saved = await log.read<Commit>("prepared");
+        if (!saved || JSON.stringify(saved) !== JSON.stringify(request))
+          throw new ReplixError("SYNC_STALE", "Prepared upload changed");
+        if (!saved.mutations.some((row) => schema[row.collection]?.policy))
+          return false;
+        // No receipt exists for a rejected group. The original entries remain pending.
+        await log.save("prepared", null);
+        return true;
+      }),
     prepare: (scope, groupId) =>
       run(scope, [], async (log) => {
         const saved = await log.read<Commit>("prepared");
@@ -279,6 +341,7 @@ export function replication(
           await log.save(key(row), {
             version: result.version,
             deleted: row.operation === "delete",
+            ...(schema[row.collection]?.policy ? { value: row.value } : {}),
           });
         }
         await log.save("receipt:" + receipt.groupId, receipt);
@@ -296,10 +359,26 @@ export function replication(
             "SYNC_STALE",
             "Checkpoint changed during download",
           );
-        const pending = new Set((await log.pending()).map(key));
+        const pending = new Map<string, StoredEntry[]>();
+        for (const row of await log.pending()) {
+          const name = key(row);
+          const list = pending.get(name) ?? [];
+          list.push(row);
+          pending.set(name, list);
+        }
+        const prepared = new Set(
+          (await log.read<Commit>("prepared"))?.mutations.map(key),
+        );
         for (const group of page.groups) {
           for (const change of group.changes)
-            await applyChange(log, store(change.collection), pending, change);
+            await applyChange(
+              log,
+              store(change.collection),
+              pending,
+              prepared,
+              schema[change.collection]!,
+              change,
+            );
         }
         // This last write commits or rolls back together with every record above.
         if (page.groups.length) await log.save("checkpoint", page.next);

@@ -8,7 +8,7 @@ See [the compiled consumer example](example.ts) and [playground schema](../../ap
 
 ## Documents and validation
 
-A schema maps collection names to `{fields, indexes?}`. Keep literal tags with `as const satisfies Schema`. Every collection adds a required `id`. Do not declare it in top-level fields. Names for fields and collections start with an ASCII letter, then letters, digits or underscores. Object prototype names are reserved. Indexes are a distinct ordered list of declared top-level string or numeric fields, including nullable and optional versions. Invalid definitions reject on open.
+A schema maps collection names to `{fields, indexes?, policy?}`. See [field review, append-only rules and schema compatibility](conflicts.md). Keep literal tags with `as const satisfies Schema`. Every collection adds a required `id`. Do not declare it in top-level fields. Names for fields and collections start with an ASCII letter, then letters, digits or underscores. Object prototype names are reserved. Indexes are a distinct ordered list of declared top-level string or numeric fields, including nullable and optional versions. Invalid definitions reject on open.
 
 ```ts
 const fields = {
@@ -22,6 +22,7 @@ const fields = {
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `string`, `nonempty`                 | A string, with at least one non-whitespace character for nonempty and IDs. No trimming or conversion             |
 | `number`                             | Finite JS number in ±9,007,199,254,740,991 excluding negative zero. Fractions retain JS floating-point precision |
+| `nonzeroInt`                         | Signed nonzero safe integer, useful for movements                                                                |
 | `uint`                               | A safe integer from zero through the same upper bound                                                            |
 | `boolean`                            | A primitive boolean                                                                                              |
 | `{nullable: value}`                  | Null or that value                                                                                               |
@@ -63,7 +64,7 @@ Filters are plain objects with top-level scalar equality joined by AND. `{}` mat
 
 ## Errors and diagnostics
 
-Catch `ReplixError` and branch on `code`. `ValidationError` maps to VALIDATION, `TransactionError` to TRANSACTION and `StorageError` to STORAGE. Other codes on the base class are COLLECTION, SCHEMA, DUPLICATE, MISSING, CLOSED, DEPENDENCY and OUTBOX. See [synchronization errors](sync.md) for replication-specific codes. Native permission and quota failures usually surface as STORAGE. The original `cause` may contain sensitive details. Use the safe code and library message for display.
+Catch `ReplixError` and branch on `code`. `ValidationError` maps to VALIDATION, `TransactionError` to TRANSACTION and `StorageError` to STORAGE. Other codes on the base class are COLLECTION, SCHEMA, DUPLICATE, MISSING, CLOSED, DEPENDENCY and OUTBOX. See [synchronization errors](sync.md) for replication-specific codes and [policy errors](conflicts.md) for REVIEW, APPEND_ONLY and DELETED. Native permission and quota failures usually surface as STORAGE. The original `cause` may contain sensitive details. Use the safe code and library message for display.
 
 `onDiagnostic` receives operation, optional collection, wall-clock `elapsedMs`, optional query `path` (index or scan), optional failure code and outcome. Reads complete, standalone writes commit, scoped requests are provisional and the outer transaction reports committed or failed. A failed event alone does not certify rollback after an unrelated wait. Upgrading or deleting emits a blocked event when applicable. Listener throws and rejections are ignored. No payload logging. Keep listeners short and side-effect free. The playground adds UI action entries and uses `performance.now()` for query timing. These timings include overhead and can round to zero.
 

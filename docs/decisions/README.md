@@ -1,5 +1,7 @@
 # SDK decisions
 
+[Phase 5 decisions 23–27](phase-05.md) cover three-way comparison, conditional retry, deletion, review and immutable stock events.
+
 [Phase 4 decisions 18–22](phase-04.md) cover scope, retries, authoritative versions, page commits and reconnect.
 
 [Phase 3 decisions 13–17](phase-03.md) cover the server contract and transaction guarantees.

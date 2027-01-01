@@ -34,3 +34,7 @@ Continue with [the managed server](03-server/README.md). Run the two database de
 ## Phase 4 reading path
 
 Follow [a write across two devices](04-sync/README.md). Lose an acknowledgement, interrupt a download, inspect the checkpoint and retry after a real browser reconnect.
+
+## Phase 5 reading path
+
+Study [conflicts, deletion and stock](05-conflicts/README.md). Follow independent edits through a merge, recover a disputed name after reload and compute two different inventory outcomes.

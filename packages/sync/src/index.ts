@@ -1,4 +1,4 @@
-import type { Replication } from "@replix/core";
+import type { Replication, Resolution } from "@replix/core";
 import type {
   Commit,
   PageRequest,
@@ -108,6 +108,12 @@ export function httpTransport({
       throw new SyncError("RESPONSE");
     });
     if (!response.ok) {
+      // Only a definitive conflict may release an exact prepared attempt.
+      if (
+        body?.error === "CONFLICT" &&
+        (response.status !== 409 || Object.keys(body).length !== 2)
+      )
+        throw new SyncError("RESPONSE");
       // Never forward arbitrary server messages or credentials to UI diagnostics.
       throw new SyncError(
         body?.protocol === 1 && codes.has(body.error) ? body.error : "RESPONSE",
@@ -157,14 +163,29 @@ export function createSyncClient({
       busy = false;
     }
   }
-  async function push() {
+  async function send(
+    id: string,
+    catchUp?: () => Promise<void>,
+  ): Promise<void> {
+    const request = await local.prepare(scope, id);
+    let receipt: Receipt;
+    try {
+      receipt = await transport.commit(request);
+    } catch (error) {
+      if (!(error instanceof SyncError) || error.code !== "CONFLICT")
+        throw error;
+      const enabled = await local.rejected(scope, request);
+      if (!enabled || !catchUp) throw error;
+      // One retry per rejected group. A second race ends this pass.
+      await catchUp();
+      return send(id);
+    }
+    await local.acknowledge(scope, receipt);
+  }
+  async function push(catchUp?: () => Promise<void>) {
     // Work through a finite snapshot. Edits made while awaiting HTTP stay queued.
     const { pending } = await status();
-    for (const id of pending) {
-      const request = await local.prepare(scope, id);
-      const receipt = await transport.commit(request);
-      await local.acknowledge(scope, receipt);
-    }
+    for (const id of pending) await send(id, catchUp);
     return pending.length;
   }
   async function pull() {
@@ -185,9 +206,23 @@ export function createSyncClient({
     throw new SyncError("PAGE_LIMIT");
   }
   const sync = () =>
-    exclusive(async () => ({ sent: await push(), ...(await pull()) }));
+    exclusive(async () => {
+      let caughtUp = 0;
+      const sent = await push(async () => {
+        caughtUp += (await pull()).received;
+      });
+      const tail = await pull();
+      return {
+        sent,
+        received: caughtUp + tail.received,
+        checkpoint: tail.checkpoint,
+      };
+    });
   return {
     status,
+    conflicts: () => local.conflicts(scope),
+    resolve: (id: string, choice: Resolution) =>
+      exclusive(() => local.resolve(scope, id, choice)),
     push: () => exclusive(push),
     pull: () => exclusive(pull),
     sync,

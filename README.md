@@ -80,6 +80,20 @@ pnpm demo:sync
 2. Read the **PostgreSQL** and **MongoDB** summaries. Each run loses a receipt, reopens the sender and interrupts the receiver after one page. The receiver resumes for two more pages, edits a customer and deletes another. Both copies finish with one customer, stock 3 and zero pending groups.
 3. The demo selects three tests. Run `pnpm test:server` for all server cases. These are automated demonstrations. The ordinary playground stays local. Use the [sync guide](docs/api/sync.md) and [step-by-step lessons](learn/04-sync/README.md) to trace the real requests.
 
+## Phase 5 conflict demo
+
+Use the same two database executables and Chromium installation as Phase 4. Run the automated demonstration with synthetic data in disposable databases.
+
+```sh
+pnpm demo:conflicts
+```
+
+1. Watch Chromium reconnect, reload a disputed name and apply an explicit choice. Both browser contexts end with the chosen name.
+2. On both engines, one device changes a name and the other changes a city. The client combines them, loses a successful reply and replays the prepared update. When both change the name, the demo inspects the original and two candidates before deciding.
+3. Follow a stale delete through confirmation and a late edit through review. The deleted customer stays absent. Look for the two stock results. Ten units less three and four leaves three. Two sales of eight leave a shortage of six. A duplicate movement ID contributes once.
+
+Use the [counter example](docs/api/conflicts-example.ts), [policy API](docs/api/conflicts.md) and [five lessons](learn/05-conflicts/README.md). Policies are opt-in schema changes. Keep your current database intact. The playground remains local. Mixed groups and dependent work may require future recovery support.
+
 ## Use the SDK
 
 Inside the workspace, build with `pnpm build`. This browser example uses a separate database and fresh IDs on each run.
@@ -129,6 +143,7 @@ learn/01-local-database    16 lessons and experiments
 learn/02-outbox            transaction traces, migration, dependency labs and review
 learn/03-server            managed writes, replay and pagination
 learn/04-sync              two-client demo, checkpoints and recovery experiments
+learn/05-conflicts         three-way merges, durable review, deletion and stock
 ```
 
 | Command                                              | Purpose                                                                              |
@@ -137,6 +152,7 @@ learn/04-sync              two-client demo, checkpoints and recovery experiments
 | `pnpm build`                                         | Compile all SDK and backend packages, type-check consumers and bundle the playground |
 | `pnpm test`                                          | Run Vitest, including fake IndexedDB                                                 |
 | `pnpm test:server`                                   | Database contracts, topology checks, sync and Chromium HTTP                          |
+| `pnpm demo:conflicts`                                | Disconnected edits, review, deletion and stock on two engines                        |
 | `pnpm demo:sync`                                     | Replay, interruption and browser reconnect                                           |
 | `pnpm demo:server`                                   | Lost-response demonstration on both engines                                          |
 | `pnpm test:e2e`                                      | Build, serve on loopback port 4173, exercise Chromium and close the server           |
@@ -149,4 +165,4 @@ learn/04-sync              two-client demo, checkpoints and recovery experiments
 
 Storage belongs to this origin and profile. Users can clear it and the browser can evict it. A local commit alone gives no remote backup. The internal v1 upgrade keeps the same business schema. Business schema migrations and live cross-tab subscriptions remain future work. Reads materialize result sets. Keep transaction callbacks short and await only scoped database operations. A timer or network request may allow early commit.
 
-Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md), [Phase 2 brief](phases/phase-02.md), [Phase 3 brief](phases/phase-03.md) and [Phase 4 brief](phases/phase-04.md). See [contributing](CONTRIBUTING.md) before changing the API.
+Start with the [learning path](learn/README.md), [architecture](ARCHITECTURE.md) and [decision records](docs/decisions/README.md). The handoff is maintained in [agent instructions](AGENTS.md), [progress and evidence](PROGRESS.md), [product](PRODUCT.md), [roadmap](ROADMAP.md), [teaching guide](LEARNING.md), [Phase 1 brief](phases/phase-01.md), [Phase 2 brief](phases/phase-02.md), [Phase 3 brief](phases/phase-03.md), [Phase 4 brief](phases/phase-04.md) and [Phase 5 brief](phases/phase-05.md). See [contributing](CONTRIBUTING.md) before changing the API.

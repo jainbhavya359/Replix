@@ -169,6 +169,12 @@ export function createHandler(options: ServerOptions) {
     throw new ServerError("UNSUPPORTED");
   const validate = createDocumentValidator(options.schema);
   const names = new Set(Object.keys(options.schema));
+  // Enforce immutability on the trusted side even if a caller bypasses local CRUD.
+  const immutable = new Set(
+    Object.keys(options.schema).filter(
+      (name) => options.schema[name]!.policy === "appendOnly",
+    ),
+  );
   return async (request: Request): Promise<Response> => {
     const headers = { "cache-control": "no-store" };
     try {
@@ -191,7 +197,16 @@ export function createHandler(options: ServerOptions) {
       const principal: Principal = {
         ...user,
         grants: Object.fromEntries(
-          Object.entries(user.grants).filter(([key]) => names.has(key)),
+          Object.entries(user.grants)
+            .filter(([key]) => names.has(key))
+            .map(([key, actions]) => [
+              key,
+              immutable.has(key)
+                ? actions.filter(
+                    (action) => action === "read" || action === "insert",
+                  )
+                : actions,
+            ]),
         ),
       };
       const { pathname } = new URL(request.url);

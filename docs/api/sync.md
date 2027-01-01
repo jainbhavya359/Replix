@@ -37,6 +37,8 @@ Here `db`, `session` and `reportSyncError` belong to the application. Keep the l
 
 ## Operations
 
+For opted-in schemas, [conflict review](conflicts.md) adds `client.conflicts()` and `client.resolve(id, choice)`. Combined sync can pull and retry once per definitely rejected group. An unresolved review blocks its upload. Pull can succeed with reviews stored alongside the cursor.
+
 | Call                                                     | Result and boundary                                                                                                                                |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `await client.status()`                                  | Detached `{pending, prepared, checkpoint}` with ordered pending group IDs, prepared group ID or null and opaque cursor or null. No network request |
@@ -49,7 +51,7 @@ The default page size is 25 groups, supported range 1–100. The default budget 
 
 ## Commit boundaries
 
-1. Open `_replix` and `_outbox` in one local transaction. Prepare the oldest group or read the saved request. Keep its IDs, dependencies, values and order. Resolve server bases from receipts or downloaded revisions. Earlier operations in this group can supply the next revision. Preserve atomic groups even when they exceed [server limits](server.md).
+1. Open `_replix` and `_outbox` in one local transaction. Prepare the oldest group or read the saved request. Keep its IDs, dependencies and order. Use reviewed delivery drafts when present. Resolve server bases from receipts or downloaded revisions. Earlier operations in this group can supply the next revision. Preserve atomic groups even when they exceed [server limits](server.md).
 2. Finish local commit and POST to `/v1/commit`. Require a receipt with matching protocol, group ID, ordered operation IDs and exact version increments. In one new transaction save revisions and receipt, mark entries accepted and clear the prepared request. Acknowledgement leaves current business rows untouched. A later local edit stays visible.
 3. POST to `/v1/changes` from the last committed checkpoint. Validate JSON shape, identifiers, operations, values against the schema, cursor progression and bounds. Check again inside the transaction that the starting checkpoint is still current. Apply consecutive newer revisions through raw stores. A delete removes the business row and retains a deletion revision. Older or equal revisions are skipped. Save the cursor with the rows. Each page locks all business stores, the outbox and metadata.
 
@@ -59,7 +61,7 @@ The default page size is 25 groups, supported range 1–100. The default budget 
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NETWORK`, `UNAVAILABLE`, `RESPONSE`, `SYNC_RESPONSE` | A missing or malformed reply cannot acknowledge an upload or advance a page. Check transport and service compatibility. Retry the same client operation after recovery |
 | `UNAUTHENTICATED`, `FORBIDDEN`, `SYNC_SCOPE`          | Check credentials and verified account. Resume only for the original account. Use a separate local database for another account                                        |
-| `CONFLICT`, `SYNC_PENDING`, `SYNC_BASE`               | Stale server version, overlapping local data, or no authoritative base. Keep both copies for review. No merge or implicit legacy import                                |
+| `CONFLICT`, `SYNC_PENDING`, `SYNC_BASE`               | Stale server version, overlapping local data, or no authoritative base. Keep both copies for review. See [opt-in policies](conflicts.md). No implicit legacy import    |
 | `BUSY`, `SYNC_STALE`                                  | Wait for the active owner, read fresh status and retry                                                                                                                 |
 | `PAGE_LIMIT`                                          | Completed pages are safe. Call pull again to continue                                                                                                                  |
 | Other [server codes](server.md), including `CURSOR`   | Check the host, rule, feed or request limits. Retain the original database and prepared group for investigation                                                        |
@@ -69,4 +71,4 @@ The transport throws `SyncError` for network and protocol failures. The local po
 
 ## Limits
 
-Use a stable schema, access set and complete managed feed. Permission changes require host review. Revoked rows can remain cached and newly granted historical rows can be missed. There is no resnapshot, queue repair, selective replication, compaction, conflict resolution, automatic timeout or scheduled retry. Older accepted values remain on disk. Pending inspection scans the log and repeated requests can be expensive on long histories. Use small test datasets. The host controls network timeouts through its Fetch implementation. See [decisions](../decisions/phase-04.md).
+Use a stable schema, access set and complete managed feed. Permission changes require host review. Revoked rows can remain cached and newly granted historical rows can be missed. There is no resnapshot, queue repair, selective replication, compaction, automatic timeout or scheduled retry. Older accepted values remain on disk. Pending inspection scans the log and repeated requests can be expensive on long histories. Use small test datasets. The host controls network timeouts through its Fetch implementation. See [decisions](../decisions/phase-04.md).
